@@ -41,6 +41,7 @@ button:active{transform:scale(.97)}
 #stage{position:relative;background:var(--stage);overflow:hidden}
 #c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .pill{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 2px 10px #0002}
+#comp{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #tag{left:12px;top:12px;font-weight:600;display:none}
 #loading{left:50%;top:45%;transform:translateX(-50%);font-weight:600}
 #hint{left:50%;bottom:12px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);text-align:center;color:var(--muted);transition:opacity .4s}
@@ -95,6 +96,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
  </header>
  <div id="stage">
   <canvas id="c" aria-label="Posable figure. Drag to orbit, pinch to zoom, tap a body part to select it."></canvas>
+  <svg id="comp" aria-hidden="true"></svg>
   <div id="tag" class="pill"></div>
   <div id="toast" class="pill" role="status"></div>
   <div id="hint" class="pill">Tap a body part to pose it</div>
@@ -131,6 +133,21 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   </div>
 
   <div class="pane" id="p-view" hidden>
+   <div class="group">
+    <label class="sw"><span>Proportion guide</span><input type="checkbox" role="switch" id="guide"></label>
+    <p class="note">Head units counted down from the top of the head, measured standing. Red lines show where landmarks fall.</p>
+   </div>
+   <div class="group"><h2>Foreshortening</h2>
+    <div class="chips" id="lenses"></div>
+    <div id="lensSl"></div>
+    <p class="note">The figure stays the same size while perspective changes. Go wide and orbit close to a reaching arm or a foot to exaggerate it.</p>
+    <label class="sw"><span>Cross-contour lines</span><input type="checkbox" role="switch" id="contours"></label>
+   </div>
+   <div class="group"><h2>Composition</h2>
+    <div class="chips" id="frames"></div>
+    <div class="chips" id="comps" style="margin-top:8px"></div>
+    <p class="note">Save PNG crops to the frame.</p>
+   </div>
    <div class="group"><h2>Camera angle</h2><div class="chips wrap" id="angles"></div>
     <div class="chips wrap" id="heights" style="margin-top:8px"></div></div>
    <div class="group"><h2>Turn the figure</h2><div id="turnSl"></div></div>
@@ -207,6 +224,7 @@ const OWN = new Int16Array(META.bones.length).fill(-1);
 ALLJ.forEach((j, ji) => boneList(j).forEach(([b]) => { OWN[b] = ji; }));
 META.bones.forEach((b, i) => { let p = i; while (OWN[i] < 0 && p >= 0) { if (OWN[p] >= 0) OWN[i] = OWN[p]; p = META.bones[p].parent; } if (OWN[i] < 0) OWN[i] = 0; });
 const VJ = new Uint8Array(N); for (let v = 0; v < N; v++) VJ[v] = OWN[SKI[v * 4]];
+const MID = []; for (let v = 0; v < N; v++) if (!EYE[v] && Math.abs(BASE[v * 3]) < .03) MID.push(v);
 const FINGERS = [];
 for (const s of ['L', 'R']) for (let f = 1; f <= 5; f++) for (let k = 1; k <= 3; k++) { const b = BI[`finger${f}-${k}.${s}`]; if (b != null) FINGERS.push([b, s, f, k]); }
 
@@ -224,7 +242,7 @@ const PRESETS = {
 };
 
 const KEY = 'poseref-v2';
-const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true } };
+const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false } };
 let st = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view } }; } catch (e) {}
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }, 300); };
@@ -252,6 +270,7 @@ const geo = new THREE.BufferGeometry();
 const POS = new Float32Array(N * 3), COL = new Float32Array(N * 3);
 geo.setAttribute('position', new THREE.BufferAttribute(POS, 3));
 geo.setAttribute('color', new THREE.BufferAttribute(COL, 3));
+const CONT = new Float32Array(N); geo.setAttribute('contour', new THREE.BufferAttribute(CONT, 1));
 geo.setIndex(new THREE.BufferAttribute(INDEX, 1));
 geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(SKI), 4));
 geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.from(SKW, x => x / 255), 4));
@@ -259,12 +278,19 @@ geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.fro
 const toonMap = new THREE.DataTexture(new Uint8Array([70, 150, 255]), 3, 1, THREE.RedFormat);
 toonMap.minFilter = toonMap.magFilter = THREE.NearestFilter; toonMap.needsUpdate = true;
 let mat = null;
+const CU = { uSpacing:{ value:.035 }, uContour:{ value:0 } };
 function makeMat() {
  if (mat) mat.dispose();
  const s = st.view.style;
  mat = s === 'silhouette' ? new THREE.MeshBasicMaterial({ vertexColors:true })
   : s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap })
   : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.62, metalness:0 });
+ if (s !== 'silhouette') mat.onBeforeCompile = sh => {
+  sh.uniforms.uSpacing = CU.uSpacing; sh.uniforms.uContour = CU.uContour;
+  sh.vertexShader = 'attribute float contour;\nvarying float vContour;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvContour = contour;');
+  sh.fragmentShader = 'uniform float uSpacing;\nuniform float uContour;\nvarying float vContour;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+   'float cq = vContour / uSpacing; float cw = fwidth(cq); float cl = (1.0 - smoothstep(cw * .4, cw * 1.4, .5 - abs(fract(cq) - .5))) * (1.0 - smoothstep(.18, .32, cw));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.13, .12, .14), cl * .6 * uContour);\n#include <dithering_fragment>');
+ };
  if (mesh) mesh.material = mat;
 }
 const bones = META.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.rotation.order = 'XZY'; return o; });
@@ -317,6 +343,14 @@ function shapeBody() {
   const z = ref.sub(y.clone().multiplyScalar(ref.dot(y))).normalize(), x = new THREE.Vector3().crossVectors(y, z);
   return new THREE.Matrix4().makeBasis(x, y, z).setPosition(h);
  });
+ // cross-contour coordinate: distance along each vertex's main bone
+ const _p = new THREE.Vector3(), _h = new THREE.Vector3(), _y = new THREE.Vector3();
+ for (let v = 0; v < N; v++) {
+  const j = ALLJ[VJ[v]], t = typeOf(j);
+  if (['hips','spine','chest','neck','head'].includes(t)) { CONT[v] = POS[v * 3 + 1]; continue; } // torso and head: level rings
+  const m = W[boneList(j)[0][0]].elements; _h.set(m[12], m[13], m[14]); _y.set(m[4], m[5], m[6]); CONT[v] = _p.fromArray(POS, v * 3).sub(_h).dot(_y);
+ }
+ geo.attributes.contour.needsUpdate = true;
  const keepRot = fig.rotation.y, keepY = fig.position.y; fig.rotation.y = 0; fig.position.y = 0;
  META.bones.forEach((b, i) => {
   const local = b.parent >= 0 ? W[b.parent].clone().invert().multiply(W[i]) : W[i];
@@ -338,7 +372,11 @@ function shapeBody() {
  // measurements for the readout
  let minY = 1e9, maxY = -1e9; for (let v = 0; v < N; v++) { if (EYE[v]) continue; const y = POS[v * 3 + 1]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
  const chin = jointPos('jaw____tail').y, headTop = maxY;
- D = { H: maxY - minY, heads: (maxY - minY) / Math.max(.05, (headTop - chin) * 1.0) };
+ D = { H: maxY - minY, heads: (maxY - minY) / Math.max(.05, (headTop - chin) * 1.0), min: minY };
+ let crotch = 1e9; for (const v of MID) { const y = POS[v * 3 + 1] - minY; if (y > D.H * .3 && y < crotch) crotch = y; }
+ D.marks = [['Chin', chin - minY], ['Nipples', jointPos('breast.L____tail').y - minY], ['Navel', jointPos('spine03____head').y - minY], ['Crotch', crotch], ['Knees', jointPos('lowerleg01.L____head').y - minY]];
+ CU.uSpacing.value = D.H * .022;
+ buildGuide();
  colorize(); applyPose();
 }
 
@@ -367,9 +405,9 @@ function applyPose() {
    for (const [b, fs, f, k] of FINGERS) if (fs === s) { const amt = f === 1 ? [0, 25, 35][k - 1] : [65, 85, 60][k - 1]; _e.set(rad(curl * amt * CURL), 0, 0); bones[b].quaternion.copy(restQ[b]).multiply(_q.setFromEuler(_e)); }
   }
  }
- fig.rotation.y = rad(st.view.turn); fig.position.y = 0;
+ fig.rotation.y = rad(st.view.turn); fig.position.y = -D.min;
  fig.updateMatrixWorld(true);
- if (st.view.lock) { const b = skinnedBox(); fig.position.y = -b.min.y; fig.updateMatrixWorld(true); }
+ if (st.view.lock) { const b = skinnedBox(); fig.position.y -= b.min.y; fig.updateMatrixWorld(true); }
  mesh.boundingSphere = null; mesh.boundingBox = null;
  render();
 }
@@ -389,11 +427,36 @@ function makeGrid() {
 }
 function frame() {
  const b = skinnedBox(), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
- const dir = camera.position.clone().sub(controls.target).normalize(), dist = Math.max(z.y, Math.max(z.x, z.z) * .85) * 2.5 + .05;
+ const dir = camera.position.clone().sub(controls.target).normalize(), dist = (Math.max(z.y, Math.max(z.x, z.z) * .85) * 2.5 + .05) * Math.tan(rad(15)) / Math.tan(rad(camera.fov / 2));
  controls.target.copy(c); camera.position.copy(c).add(dir.multiplyScalar(dist)); controls.update(); render();
 }
+// ---------- proportion guide: head units from the top of the head down ----------
+const guide = new THREE.Group(); guide.renderOrder = 10; scene.add(guide);
+function textSprite(text, color, h, align) {
+ const c = document.createElement('canvas'), g = c.getContext('2d'), fs = 44;
+ g.font = `600 ${fs}px Archivo, system-ui, sans-serif`; c.width = Math.ceil(g.measureText(text).width) + 24; c.height = fs + 20;
+ g.font = `600 ${fs}px Archivo, system-ui, sans-serif`; g.fillStyle = color; g.textBaseline = 'middle'; g.fillText(text, 12, c.height / 2);
+ const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+ const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:t, depthTest:false, transparent:true }));
+ sp.scale.set(h * c.width / c.height, h, 1); sp.center.set(align === 'right' ? 1 : 0, .5); sp.renderOrder = 11; return sp;
+}
+function buildGuide() {
+ guide.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+ guide.clear(); guide.visible = st.view.guide;
+ const H = D.H, h = H / D.heads, w = Math.max(.32 * H, .3), ink = css('--ink'), acc = css('--accent'), th = Math.max(.045, H * .028);
+ const pts = [], n = Math.ceil(D.heads - .02);
+ for (let i = 0; i <= n; i++) { const y = Math.max(0, H - i * h); pts.push(-w, y, 0, w, y, 0); }
+ pts.push(-w, 0, 0, -w, H, 0);
+ const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+ const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color:ink, transparent:true, opacity:.45, depthTest:false })); lines.renderOrder = 10; guide.add(lines);
+ for (let k = 1; k <= n; k++) { const sp = textSprite(String(k), ink, th, 'right'); sp.position.set(-w - .02, Math.max(H - (k - .5) * h, h * .25), 0); guide.add(sp); }
+ const mp = []; for (const [, y] of D.marks) mp.push(w * .15, y, 0, w, y, 0);
+ const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mp, 3));
+ const ml = new THREE.LineSegments(mg, new THREE.LineBasicMaterial({ color:acc, depthTest:false })); ml.renderOrder = 10; guide.add(ml);
+ for (const [name, y] of D.marks) { const sp = textSprite(`${name} ${((H - y) / h).toFixed(1)}`, acc, th * .8, 'left'); sp.position.set(w + .02, y, 0); guide.add(sp); }
+}
 let raf = 0;
-function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderer.render(scene, camera); }); }
+function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; guide.rotation.y = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); renderer.render(scene, camera); }); }
 const stage = $('#stage');
 new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }).observe(stage);
 
@@ -519,7 +582,77 @@ syncStyles();
 $('#lightSl').append(
  slider({ label:'Direction', min:-180, max:180, value:st.view.lightAz, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightAz = x; applyLight(); } }),
  slider({ label:'Height', min:5, max:85, value:st.view.lightEl, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightEl = x; applyLight(); } }));
+const guideSw = $('#guide'); guideSw.checked = st.view.guide; guideSw.onchange = () => { st.view.guide = guideSw.checked; guide.visible = st.view.guide; render(); save(); };
 const gridSw = $('#grid'); gridSw.checked = st.view.grid; gridSw.onchange = () => { st.view.grid = gridSw.checked; grid.visible = st.view.grid; render(); save(); };
+
+// ---------- foreshortening: lens (focal length on a 35mm frame) ----------
+const fovFor = f => 2 * Math.atan(12 / f) * 180 / Math.PI;
+function setLens(f, keep = true) {
+ const nf = fovFor(f);
+ if (keep) { const t = controls.target, off = camera.position.clone().sub(t), k = Math.tan(rad(camera.fov / 2)) / Math.tan(rad(nf / 2)); camera.position.copy(t).add(off.multiplyScalar(k)); }
+ camera.fov = nf; camera.updateProjectionMatrix(); controls.minDistance = .15; controls.update(); render();
+}
+const lensV = f => Math.log(f / 12) / Math.log(200 / 12) * 100, vLens = v => 12 * (200 / 12) ** (v / 100);
+const lensFmt = f => `${Math.round(f)} mm · ${f < 28 ? 'wide, strong foreshortening' : f < 40 ? 'slightly wide' : f < 70 ? 'natural' : 'telephoto, flat'}`;
+const sLens = slider({ label:'Lens', min:0, max:100, step:.5, value:lensV(st.view.lens), fmt:v => lensFmt(vLens(v)), onInput:v => { st.view.lens = vLens(v); setLens(st.view.lens); syncLensChips(); } });
+function syncLensChips() { chips($('#lenses'), [['18 mm', 18], ['35 mm', 35], ['50 mm', 50], ['85 mm', 85], ['135 mm', 135]], f => Math.abs(f - st.view.lens) < 1, f => { st.view.lens = f; setLens(f); sLens.set(lensV(f)); syncLensChips(); save(); }); }
+$('#lensSl').append(sLens); syncLensChips();
+const contSw = $('#contours'); contSw.checked = st.view.contours; CU.uContour.value = st.view.contours ? 1 : 0;
+contSw.onchange = () => { st.view.contours = contSw.checked; CU.uContour.value = st.view.contours ? 1 : 0; render(); save(); };
+
+// ---------- composition overlay ----------
+const PHI = (1 + Math.sqrt(5)) / 2;
+const FRAMES = [['Full', 'full'], ['1:1', 1], ['4:5', .8], ['3:4', .75], ['2:3', 2 / 3], ['16:9', 16 / 9], ['9:16', 9 / 16]];
+function frameRect() {
+ const W = stage.clientWidth, H = stage.clientHeight, f = st.view.frame;
+ if (f === 'full') return { x:0, y:0, w:W, h:H };
+ const pad = 10, aw = W - pad * 2, ah = H - pad * 2; let w = aw, h = aw / f; if (h > ah) { h = ah; w = ah * f; }
+ return { x:(W - w) / 2, y:(H - h) / 2, w, h };
+}
+function spiralPath(R) {
+ // golden spiral from quarter arcs in a φ×1 rectangle, mapped onto the frame
+ const port = R.h > R.w, L = port ? R.h : R.w, S = port ? R.w : R.h;
+ const P = (u, v) => port ? [R.x + v * S, R.y + u / PHI * L] : [R.x + u / PHI * L, R.y + v * S];
+ const rad = sd => port ? [sd * S, sd / PHI * L] : [sd / PHI * L, sd * S];
+ let x = 0, y = 0, w = PHI, h = 1, d = 0, out = '', sweep = port ? 0 : 1;
+ const arc = (a, b, sd) => { const [p0, p1] = [P(...a), P(...b)], [rx, ry] = rad(sd); out += (out ? '' : `M${p0[0].toFixed(1)} ${p0[1].toFixed(1)}`) + `A${rx.toFixed(1)} ${ry.toFixed(1)} 0 0 ${sweep} ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`; };
+ for (let i = 0; i < 10; i++, d = (d + 1) % 4) {
+  if (d === 0) { const sd = h; arc([x, y + h], [x + sd, y], sd); x += sd; w -= sd; }
+  else if (d === 1) { const sd = w; arc([x, y], [x + w, y + sd], sd); y += sd; h -= sd; }
+  else if (d === 2) { const sd = h; arc([x + w, y], [x + w - sd, y + h], sd); w -= sd; }
+  else { const sd = w; arc([x + w, y + h], [x, y + h - sd], sd); h -= sd; }
+ }
+ return out;
+}
+function drawComp() {
+ const svg = $('#comp'), W = stage.clientWidth, H = stage.clientHeight; if (!W) return;
+ const R = frameRect(), c = st.view.comp, L = [];
+ const line = (x1, y1, x2, y2) => L.push(`M${x1} ${y1}L${x2} ${y2}`);
+ const grid = (a, b) => { for (const t of [a, b]) { line(R.x + R.w * t, R.y, R.x + R.w * t, R.y + R.h); line(R.x, R.y + R.h * t, R.x + R.w, R.y + R.h * t); } };
+ if (c === 'thirds') grid(1 / 3, 2 / 3);
+ if (c === 'golden') grid(1 - 1 / PHI, 1 / PHI);
+ if (c === 'diagonal') { line(R.x, R.y, R.x + R.w, R.y + R.h); line(R.x + R.w, R.y, R.x, R.y + R.h);
+  const k = R.h * R.h / (R.w * R.w + R.h * R.h); // reciprocal lines meet each diagonal at right angles
+  line(R.x, R.y + R.h, R.x + R.w * k * 1, R.y + R.h - R.h * k * 1 ); line(R.x + R.w, R.y, R.x + R.w - R.w * k, R.y + R.h * k);
+  line(R.x, R.y, R.x + R.w * k, R.y + R.h * k); line(R.x + R.w, R.y + R.h, R.x + R.w - R.w * k, R.y + R.h - R.h * k); }
+ if (c === 'center') { line(R.x + R.w / 2, R.y, R.x + R.w / 2, R.y + R.h); line(R.x, R.y + R.h / 2, R.x + R.w, R.y + R.h / 2); }
+ let spiral = '';
+ if (c === 'golden') { const f = st.view.flip, sx = f & 1 ? -1 : 1, sy = f & 2 ? -1 : 1, cx = R.x + R.w / 2, cy = R.y + R.h / 2;
+  spiral = `<g transform="translate(${cx} ${cy}) scale(${sx} ${sy}) translate(${-cx} ${-cy})"><path d="${spiralPath(R)}"/></g>`; }
+ const mask = st.view.frame === 'full' ? '' : `<path fill="#000" fill-opacity=".38" fill-rule="evenodd" d="M0 0H${W}V${H}H0Z M${R.x} ${R.y}h${R.w}v${R.h}h${-R.w}Z"/><rect x="${R.x}" y="${R.y}" width="${R.w}" height="${R.h}" fill="none" stroke="#fff" stroke-width="1.5"/>`;
+ const d = L.join('');
+ svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+ svg.innerHTML = mask + (d || spiral ? `<g fill="none" stroke-linecap="round"><g stroke="#000" stroke-opacity=".35" stroke-width="3"><path d="${d}"/>${spiral}</g><g stroke="#fff" stroke-width="1.4"><path d="${d}"/>${spiral}</g></g>` : '');
+}
+function syncComp() {
+ chips($('#frames'), FRAMES, f => f === st.view.frame, f => { st.view.frame = f; syncComp(); save(); });
+ const items = [['Off', 'off'], ['Thirds', 'thirds'], ['Golden ratio', 'golden'], ['Diagonals', 'diagonal'], ['Center', 'center']];
+ if (st.view.comp === 'golden') items.push(['Flip spiral', 'flip']);
+ chips($('#comps'), items, v => v === st.view.comp, v => { if (v === 'flip') st.view.flip = (st.view.flip + 1) % 4; else st.view.comp = v; syncComp(); save(); });
+ drawComp();
+}
+new ResizeObserver(drawComp).observe(stage);
+syncComp();
 
 // ---------- snapshot ----------
 let dl = null;
@@ -527,17 +660,21 @@ if (window.claude && typeof window.claude.use === 'function') window.claude.use(
 $('#snap').onclick = () => {
  const keep = sel; sel = null; colorize(); renderer.render(scene, camera);
  canvas.toBlob(async b => {
+  const cropToFrame = () => new Promise(res => { const R = frameRect(), k = canvas.width / stage.clientWidth, c2 = document.createElement('canvas');
+   c2.width = Math.round(R.w * k); c2.height = Math.round(R.h * k); c2.getContext('2d').drawImage(canvas, R.x * k, R.y * k, R.w * k, R.h * k, 0, 0, c2.width, c2.height); c2.toBlob(res, 'image/png'); });
   sel = keep; colorize();
   const name = `pose-ref-${Date.now()}.png`;
+  if (st.view.frame !== 'full') b = await cropToFrame();
   if (dl) { try { await dl.save({ filename:name, data:b }); toast('Image saved'); } catch (e) { toast(e && e.code === 'declined' ? 'Not saved' : 'Could not save here'); } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Image saved');
  }, 'image/png');
 };
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { makeGrid(); colorize(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { makeGrid(); buildGuide(); colorize(); });
 
 // ---------- start ----------
 makeGrid(); shapeBody(); applyLight();
+camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix();
 controls.target.set(0, D.H * .5, 0);
 camera.position.set(D.H * .6, D.H * .6, D.H * 2.4);
 frame(); syncBody(); renderPoseUI();
