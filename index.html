@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pose Ref">
+<meta name="theme-color" content="#F6F5F1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171B" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.json">
+<title>Pose Ref</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm studio tool; quiet chrome so the figure is the subject
+   IDEA: the wooden artist's mannequin on a drawing desk
+   PICTURE: the posable figure itself, filling the stage
+   COLOUR and TYPE: paper white, graphite ink, one red-pencil accent; Archivo
+   LAYOUT: stage on top, thumb-reach control sheet below; side panel on iPad */
+:root{--bg:#F6F5F1;--panel:#FFFFFF;--ink:#1C1D22;--muted:#5E6068;--line:#E3E1DA;--chip:#EFEDE7;
+ --accent:#C8322A;--on-accent:#FFFFFF;--stage:#ECEAE3;--skin:#CDB8A6;--eye:#EEEBE5;--grid:#C9C6BC}
+@media (prefers-color-scheme:dark){:root{--bg:#16171B;--panel:#202227;--ink:#ECEBE6;--muted:#A3A5AD;--line:#34363D;--chip:#2A2C32;
+ --accent:#FF7A6B;--on-accent:#16171B;--stage:#1B1C21;--skin:#BCA693;--eye:#E4E1DB;--grid:#3A3C43}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+body{overflow:hidden}
+#app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-top:env(safe-area-inset-top)}
+.bar{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left))}
+.bar h1{font-size:20px;font-weight:700;margin:0;flex:1;letter-spacing:-.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;padding:0}
+.icon:disabled{opacity:.35}
+.primary{height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent);font-weight:700;white-space:nowrap}
+.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:500}
+.link{min-height:44px;border:0;background:none;color:var(--muted);text-decoration:underline;padding:0 4px}
+#stage{position:relative;background:var(--stage);overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.pill{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 2px 10px #0002}
+#tag{left:12px;top:12px;font-weight:600;display:none}
+#loading{left:50%;top:45%;transform:translateX(-50%);font-weight:600}
+#hint{left:50%;bottom:12px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);text-align:center;color:var(--muted);transition:opacity .4s}
+#toast{left:50%;top:12px;transform:translate(-50%,-8px);opacity:0;transition:.25s;font-weight:600;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#panel{background:var(--panel);border-top:1px solid var(--line);max-height:46dvh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+.seg{position:sticky;top:0;z-index:2;background:var(--panel);padding:10px 0 6px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--chip);border-radius:12px;padding:4px}
+.tabs button{height:40px;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted)}
+.tabs button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0002}
+.pane[hidden]{display:none}
+.group{padding:12px 0;border-bottom:1px solid var(--line)}
+.group:last-child{border-bottom:0}
+.group h2{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.chips::-webkit-scrollbar{display:none}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.chip{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-weight:500;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;margin:6px 0}
+.sl label{font-size:15px;font-weight:500;align-self:end}
+.sl output{color:var(--muted);font-variant-numeric:tabular-nums;font-size:15px;align-self:end;white-space:nowrap}
+.sl input{grid-column:1/-1}
+.note{font-size:13px;color:var(--muted);margin:2px 0 0}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--panel);border:3px solid var(--ink);margin-top:-11px;box-shadow:0 1px 4px #0003}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--panel);border:3px solid var(--ink)}
+.sw{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-size:15px;font-weight:500}
+.sw input{-webkit-appearance:none;appearance:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;transition:.2s;margin:0;flex:none}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:.2s}
+.sw input:checked{background:var(--ink)}
+.sw input:checked::after{left:23px;background:var(--bg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.empty{color:var(--muted);font-size:15px;margin:8px 0}
+@media (min-width:860px){
+ #app{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr)}
+ .bar{grid-column:1/-1}
+ #panel{grid-column:2;grid-row:2;max-height:none;border-top:0;border-left:1px solid var(--line)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}button:active{transform:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app">
+ <header class="bar">
+  <h1>Pose Ref</h1>
+  <button id="undo" class="icon" aria-label="Undo" disabled><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button id="snap" class="primary">Save PNG</button>
+ </header>
+ <div id="stage">
+  <canvas id="c" aria-label="Posable figure. Drag to orbit, pinch to zoom, tap a body part to select it."></canvas>
+  <div id="tag" class="pill"></div>
+  <div id="toast" class="pill" role="status"></div>
+  <div id="hint" class="pill">Tap a body part to pose it</div>
+  <div id="loading" class="pill">Loading body…</div>
+ </div>
+ <section id="panel">
+  <div class="seg"><div class="tabs" role="tablist">
+   <button role="tab" data-tab="body" aria-selected="true">Body</button>
+   <button role="tab" data-tab="pose" aria-selected="false">Pose</button>
+   <button role="tab" data-tab="view" aria-selected="false">View</button>
+  </div></div>
+
+  <div class="pane" id="p-body">
+   <div class="group"><h2>Age</h2>
+    <div class="chips" id="ageChips"></div>
+    <div id="ageSl"></div>
+   </div>
+   <div class="group"><h2>Build</h2><div id="buildSl"></div>
+    <div class="row"><button class="link" id="resetBody">Reset body</button></div>
+   </div>
+  </div>
+
+  <div class="pane" id="p-pose" hidden>
+   <div class="group"><h2>Start from a pose</h2><div class="chips" id="presets"></div></div>
+   <div class="group"><h2>Body part</h2>
+    <div class="chips" id="groups"></div>
+    <div class="chips" id="parts" style="margin-top:8px"></div>
+   </div>
+   <div class="group" id="jointBox"></div>
+   <div class="group">
+    <label class="sw"><span>Keep feet on the floor</span><input type="checkbox" role="switch" id="lock"></label>
+    <div class="row"><button class="link" id="resetPose">Reset whole pose</button></div>
+   </div>
+  </div>
+
+  <div class="pane" id="p-view" hidden>
+   <div class="group"><h2>Camera angle</h2><div class="chips wrap" id="angles"></div>
+    <div class="chips wrap" id="heights" style="margin-top:8px"></div></div>
+   <div class="group"><h2>Turn the figure</h2><div id="turnSl"></div></div>
+   <div class="group"><h2>Style</h2><div class="chips wrap" id="styles"></div></div>
+   <div class="group"><h2>Light</h2><div id="lightSl"></div></div>
+   <div class="group">
+    <label class="sw"><span>Floor grid</span><input type="checkbox" role="switch" id="grid"></label>
+   </div>
+  </div>
+ </section>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const rad = d => d * Math.PI / 180;
+
+// ---------- load the body (MakeHuman, CC0) ----------
+const loadPill = $('#loading');
+const META = await (await fetch('data/body.json')).json();
+const BUF = await (async () => {
+ const res = await fetch('data/body-data.json');
+ const total = +res.headers.get('content-length') || 0;
+ if (!res.body || !total) return res.arrayBuffer();
+ const reader = res.body.getReader(), chunks = []; let got = 0;
+ for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; loadPill.textContent = `Loading body ${Math.min(99, Math.round(got / total * 100))}%`; }
+ const out = new Uint8Array(got); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out.buffer;
+})().then(raw => { // body-data.json holds the packed binary as base64
+ const b64 = JSON.parse(new TextDecoder().decode(raw)).data, bin = atob(b64), u = new Uint8Array(bin.length);
+ for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+ return u.buffer;
+});
+const LAY = Object.fromEntries(META.layout.map(p => [p.name, p]));
+const view = (n, T) => new T(BUF, LAY[n].offset, LAY[n].bytes / T.BYTES_PER_ELEMENT);
+const BASE = view('base', Float32Array), INDEX = view('index', Uint16Array), MORPH = view('morph', Int16Array);
+const SKI = view('skinIndex', Uint8Array), SKW = view('skinWeight', Uint8Array), EYE = view('eye', Uint8Array);
+const N = META.vertexCount, MI = Object.fromEntries(META.morphNames.map((n, i) => [n, i]));
+const BI = Object.fromEntries(META.bones.map((b, i) => [b.name, i]));
+
+// ---------- poseable joints ----------
+// channel: [label, min, max, sign]; sign is calibrated to this skeleton's bone frames
+const CH = {
+ hips:    [['Lean', -90, 120, 1], ['Turn', -180, 180, 1], ['Tilt', -45, 45, -1]],
+ spine:   [['Bend', -40, 70, 1], ['Twist', -45, 45, 1], ['Side bend', -35, 35, -1]],
+ chest:   [['Bend', -30, 45, 1], ['Twist', -40, 40, 1], ['Side bend', -30, 30, -1]],
+ neck:    [['Nod', -40, 50, 1], ['Turn', -70, 70, 1], ['Tilt', -40, 40, -1]],
+ head:    [['Nod', -40, 40, 1], ['Turn', -50, 50, 1], ['Tilt', -30, 30, -1]],
+ shoulder:[['Raise forward', -60, 180, 1], ['Twist', -90, 90, 1], ['Raise to side', -20, 170, 1]],
+ elbow:   [['Bend', 0, 150, 1], ['Twist', -90, 90, 1], null],
+ wrist:   [['Bend', -80, 80, 1], null, ['Tilt', -30, 30, 1], ['Curl fingers', 0, 100, 1]],
+ hip:     [['Raise forward', -40, 130, 1], ['Twist', -45, 45, 1], ['Out to side', -20, 80, 1]],
+ knee:    [['Bend', 0, 150, -1], null, null],
+ ankle:   [['Point toes', -30, 60, -1], null, ['Roll', -25, 25, 1]],
+};
+const MAP = { hips:[['root', 1]], spine:[['spine05', .5], ['spine04', .5]], chest:[['spine03', .34], ['spine02', .33], ['spine01', .33]],
+ neck:[['neck01', .5], ['neck02', .5]], head:[['neck03', .3], ['head', .7]], shoulder:[['upperarm01', 1]], elbow:[['lowerarm01', 1]],
+ wrist:[['wrist', 1]], hip:[['upperleg01', 1]], knee:[['lowerleg01', 1]], ankle:[['foot', 1]] };
+const NAMES = { hips:'Whole body', spine:'Waist', chest:'Chest', neck:'Neck', head:'Head', shoulder:'arm', elbow:'elbow', wrist:'hand', hip:'leg', knee:'knee', ankle:'foot' };
+const typeOf = n => n.replace(/[LR]$/, '');
+const sideOf = n => /[LR]$/.test(n) ? n.slice(-1) : '';
+const nice = n => { const s = sideOf(n); return s ? (s === 'L' ? 'Left ' : 'Right ') + NAMES[typeOf(n)] : NAMES[n]; };
+const ALLJ = ['hips','spine','chest','neck','head', ...['shoulder','elbow','wrist','hip','knee','ankle'].flatMap(t => [t + 'L', t + 'R'])];
+const GROUPS = [
+ ['Head & body', ['head','neck','chest','spine','hips']],
+ ['Left arm', ['shoulderL','elbowL','wristL']], ['Right arm', ['shoulderR','elbowR','wristR']],
+ ['Left leg', ['hipL','kneeL','ankleL']], ['Right leg', ['hipR','kneeR','ankleR']],
+];
+const boneList = j => { const s = sideOf(j); return MAP[typeOf(j)].map(([b, f]) => [BI[b + (s ? '.' + s : '')], f]); };
+// which UI joint owns each bone (walk up to the nearest mapped ancestor)
+const OWN = new Int16Array(META.bones.length).fill(-1);
+ALLJ.forEach((j, ji) => boneList(j).forEach(([b]) => { OWN[b] = ji; }));
+META.bones.forEach((b, i) => { let p = i; while (OWN[i] < 0 && p >= 0) { if (OWN[p] >= 0) OWN[i] = OWN[p]; p = META.bones[p].parent; } if (OWN[i] < 0) OWN[i] = 0; });
+const VJ = new Uint8Array(N); for (let v = 0; v < N; v++) VJ[v] = OWN[SKI[v * 4]];
+const FINGERS = [];
+for (const s of ['L', 'R']) for (let f = 1; f <= 5; f++) for (let k = 1; k <= 3; k++) { const b = BI[`finger${f}-${k}.${s}`]; if (b != null) FINGERS.push([b, s, f, k]); }
+
+const both = (a, v) => ({ [a + 'L']: v, [a + 'R']: v });
+const PRESETS = {
+ Stand: { ...both('shoulder', [0,0,6]), ...both('elbow', [14,0,0]), ...both('wrist', [0,0,0,20]) },
+ Relaxed: { hips:[0,0,5], chest:[0,0,-6], head:[0,8,4], shoulderL:[0,0,8], shoulderR:[5,0,12], elbowL:[10,0,0], elbowR:[25,0,0], ...both('wrist', [0,0,0,25]), hipL:[0,0,4], kneeR:[12,0,0], hipR:[6,0,2] },
+ Walk: { spine:[3,0,0], chest:[0,6,0], shoulderL:[-22,0,5], shoulderR:[22,0,5], elbowL:[15,0,0], elbowR:[30,0,0], ...both('wrist', [0,0,0,25]), hipL:[24,0,0], hipR:[-14,0,0], kneeL:[8,0,0], kneeR:[22,0,0], ankleR:[15,0,0] },
+ Run: { hips:[8,0,0], spine:[10,0,0], neck:[-14,0,0], shoulderL:[-40,0,8], shoulderR:[35,0,8], elbowL:[90,0,0], elbowR:[85,0,0], ...both('wrist', [0,0,0,70]), hipL:[65,0,0], kneeL:[75,0,0], hipR:[-25,0,0], kneeR:[95,0,0], ankleR:[30,0,0] },
+ Sit: { spine:[-5,0,0], ...both('shoulder', [8,0,4]), ...both('elbow', [62,0,0]), ...both('wrist', [-10,0,0,20]), ...both('hip', [90,0,6]), ...both('knee', [90,0,0]) },
+ Kneel: { hipL:[85,0,4], kneeL:[90,0,0], kneeR:[90,0,0], ankleR:[55,0,0], ...both('shoulder', [0,0,6]), ...both('elbow', [15,0,0]), ...both('wrist', [0,0,0,25]) },
+ Crawl: { hips:[90,0,0], neck:[-45,0,0], head:[-15,0,0], ...both('shoulder', [90,0,0]), ...both('wrist', [-60,0,0,0]), ...both('hip', [90,0,0]), ...both('knee', [90,0,0]), ...both('ankle', [60,0,0]) },
+ Reach: { spine:[-8,0,-6], neck:[-20,0,0], shoulderL:[170,0,8], elbowL:[10,0,0], shoulderR:[0,0,8], elbowR:[15,0,0], ...both('wrist', [0,0,0,25]) },
+ 'T-pose': { ...both('shoulder', [0,0,90]) },
+};
+
+const KEY = 'poseref-v2';
+const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true } };
+let st = structuredClone(DEF);
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view } }; } catch (e) {}
+let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }, 300); };
+
+// ---------- scene ----------
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true, preserveDrawingBuffer:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, .02, 60);
+const controls = new OrbitControls(camera, canvas);
+controls.minDistance = .3; controls.maxDistance = 20;
+controls.addEventListener('change', () => render());
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8478, .95));
+const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
+scene.add(sun, sun.target);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity:.2 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+let grid = null;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// geometry
+const geo = new THREE.BufferGeometry();
+const POS = new Float32Array(N * 3), COL = new Float32Array(N * 3);
+geo.setAttribute('position', new THREE.BufferAttribute(POS, 3));
+geo.setAttribute('color', new THREE.BufferAttribute(COL, 3));
+geo.setIndex(new THREE.BufferAttribute(INDEX, 1));
+geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(SKI), 4));
+geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.from(SKW, x => x / 255), 4));
+
+const toonMap = new THREE.DataTexture(new Uint8Array([70, 150, 255]), 3, 1, THREE.RedFormat);
+toonMap.minFilter = toonMap.magFilter = THREE.NearestFilter; toonMap.needsUpdate = true;
+let mat = null;
+function makeMat() {
+ if (mat) mat.dispose();
+ const s = st.view.style;
+ mat = s === 'silhouette' ? new THREE.MeshBasicMaterial({ vertexColors:true })
+  : s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap })
+  : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.62, metalness:0 });
+ if (mesh) mesh.material = mat;
+}
+const bones = META.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.rotation.order = 'XZY'; return o; });
+META.bones.forEach((b, i) => { if (b.parent >= 0) bones[b.parent].add(bones[i]); });
+const mesh = new THREE.SkinnedMesh(geo);
+makeMat();
+mesh.castShadow = true; mesh.frustumCulled = false;
+META.bones.forEach((b, i) => { if (b.parent < 0) mesh.add(bones[i]); });
+const skeleton = new THREE.Skeleton(bones);
+const fig = new THREE.Group(); fig.add(mesh); scene.add(fig);
+const restQ = bones.map(() => new THREE.Quaternion());
+const elbowFix = { L:new THREE.Quaternion(), R:new THREE.Quaternion() };
+let armA = { L:0, R:0 }, D = { H:1.7, heads:7.5 }, sel = null, bound = false;
+
+// ---------- body shape ----------
+const HT = [[1,.75],[2,.87],[3,.95],[4,1.03],[5,1.1],[6,1.16],[7,1.22],[8,1.28],[9,1.33],[10,1.39],[11,1.44],[12,1.5],[13,1.56],[14,1.61],[15,1.65],[16,1.67],[17,1.68],[18,1.69],[25,1.69]];
+const interpH = a => { if (a <= HT[0][0]) return HT[0][1]; for (let i = 1; i < HT.length; i++) if (a <= HT[i][0]) { const [x0, y0] = HT[i - 1], [x1, y1] = HT[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); } return HT[HT.length - 1][1]; };
+const ageToV = y => y <= 11 ? (Math.max(1, y) - 1) / 10 * .1875 : .1875 + (Math.min(y, 25) - 11) / 14 * .3125;
+function macroWeights(b) {
+ const v = ageToV(b.age), g = { female:1 - b.gender, male:b.gender };
+ const young = Math.max(0, (v - .1875) * 3.2), baby = Math.max(0, 1 - v * 5.333), child = Math.max(0, Math.min(1, 5.333 * v) - young);
+ const A = { baby, child, young };
+ const tri = x => x < .5 ? { min:1 - 2 * x, average:2 * x, max:0 } : { min:0, average:2 - 2 * x, max:2 * x - 1 };
+ const mu = tri(b.muscle), wt = tri(b.weight), out = [];
+ for (const gk in g) for (const ak in A) {
+  const ga = g[gk] * A[ak]; if (ga < 1e-4) continue;
+  out.push([MI[`r-${gk}-${ak}`], ga]);
+  for (const mk in mu) for (const wk in wt) { const w = ga * mu[mk] * wt[wk]; if (w > 1e-4) out.push([MI[`u-${gk}-${ak}-${mk}muscle-${wk}weight`], w]); }
+ }
+ return out;
+}
+const _v = new THREE.Vector3();
+const jointPos = name => { const l = META.joints[name], p = new THREE.Vector3(); for (const i of l) p.add(_v.fromArray(POS, i * 3)); return p.divideScalar(l.length); };
+
+function shapeBody() {
+ const s = META.morphScale, ws = macroWeights(st.body);
+ for (let i = 0; i < N * 3; i++) POS[i] = BASE[i];
+ for (const [k, w] of ws) { const off = k * N * 3, f = w * s; for (let i = 0; i < N * 3; i++) POS[i] += MORPH[off + i] * f; }
+ // scale to typical real height for the age (MakeHuman kids run short)
+ let lo = 1e9, hi = -1e9; for (let v = 0; v < N; v++) { if (EYE[v]) continue; const y = POS[v * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; }
+ const p = clamp((st.body.age - 10) / 6, 0, 1), target = interpH(st.body.age) + .14 * (st.body.gender - .5) * p;
+ const k = target / ((hi - lo) * .1) * .1;
+ for (let i = 0; i < N * 3; i++) POS[i] *= k;
+ geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+ // rest skeleton from joint positions
+ const W = META.bones.map(b => {
+  const h = jointPos(b.head), t = jointPos(b.tail), y = t.clone().sub(h).normalize();
+  if (b.name === 'root' || y.lengthSq() < .5) return new THREE.Matrix4().setPosition(h);
+  const ref = Math.abs(y.z) > .7 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+  const z = ref.sub(y.clone().multiplyScalar(ref.dot(y))).normalize(), x = new THREE.Vector3().crossVectors(y, z);
+  return new THREE.Matrix4().makeBasis(x, y, z).setPosition(h);
+ });
+ const keepRot = fig.rotation.y, keepY = fig.position.y; fig.rotation.y = 0; fig.position.y = 0;
+ META.bones.forEach((b, i) => {
+  const local = b.parent >= 0 ? W[b.parent].clone().invert().multiply(W[i]) : W[i];
+  const sc = new THREE.Vector3(); local.decompose(bones[i].position, restQ[i], sc); bones[i].quaternion.copy(restQ[i]);
+ });
+ fig.updateMatrixWorld(true);
+ if (!bound) { mesh.bind(skeleton); bound = true; } else { skeleton.calculateInverses(); mesh.bindMatrix.copy(mesh.matrixWorld); mesh.bindMatrixInverse.copy(mesh.matrixWorld).invert(); }
+ fig.rotation.y = keepRot; fig.position.y = keepY;
+ // the model's rest elbows are bent; find the rotation that straightens each forearm
+ for (const s of ['L', 'R']) {
+  const u = jointPos(`upperarm02.${s}____tail`).sub(jointPos(`upperarm01.${s}____head`)).normalize();
+  const f = jointPos(`wrist.${s}____head`).sub(jointPos(`lowerarm01.${s}____head`)).normalize();
+  const axis = new THREE.Vector3().crossVectors(f, u), ang = Math.asin(clamp(axis.length(), -1, 1));
+  const rot = new THREE.Quaternion().setFromRotationMatrix(W[BI['lowerarm01.' + s]]).invert();
+  elbowFix[s] = new THREE.Quaternion().setFromAxisAngle(axis.normalize().applyQuaternion(rot), ang);
+ }
+ // A-pose arm angle so "0" means arms hanging down
+ for (const s of ['L', 'R']) { const h = jointPos(`upperarm01.${s}____head`), t = jointPos(`upperarm01.${s}____tail`); armA[s] = Math.atan2(Math.abs(t.x - h.x), h.y - t.y); }
+ // measurements for the readout
+ let minY = 1e9, maxY = -1e9; for (let v = 0; v < N; v++) { if (EYE[v]) continue; const y = POS[v * 3 + 1]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+ const chin = jointPos('jaw____tail').y, headTop = maxY;
+ D = { H: maxY - minY, heads: (maxY - minY) / Math.max(.05, (headTop - chin) * 1.0) };
+ colorize(); applyPose();
+}
+
+function colorize() {
+ const silo = st.view.style === 'silhouette';
+ const skin = new THREE.Color(silo ? css('--ink') : css('--skin')), eye = new THREE.Color(silo ? css('--ink') : css('--eye')), hi = new THREE.Color(css('--accent'));
+ const sj = sel ? ALLJ.indexOf(sel) : -1;
+ for (let v = 0; v < N; v++) { const c = VJ[v] === sj ? hi : EYE[v] ? eye : skin; c.toArray(COL, v * 3); }
+ geo.attributes.color.needsUpdate = true; render();
+}
+
+const _zAxis = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XZY');
+function applyPose() {
+ bones.forEach((b, i) => b.quaternion.copy(restQ[i]));
+ for (const j of ALLJ) {
+  const v = st.pose[j] || [0, 0, 0, 0], c = CH[typeOf(j)], s = sideOf(j), sd = s === 'R' ? -1 : 1;
+  let x = c[0] ? rad(v[0] * c[0][3]) : 0, y = c[1] ? rad((v[1] || 0) * c[1][3] * sd) : 0, z = c[2] ? rad((v[2] || 0) * c[2][3] * sd) : 0;
+  for (const [b, f] of boneList(j)) {
+   bones[b].quaternion.copy(restQ[b]);
+   if (typeOf(j) === 'shoulder') bones[b].quaternion.multiply(_q.setFromAxisAngle(_zAxis, -armA[s] * sd)); // straighten A-pose first
+   if (typeOf(j) === 'elbow') bones[b].quaternion.multiply(elbowFix[s]);
+   _e.set(x * f, y * f, z * f); bones[b].quaternion.multiply(_q.setFromEuler(_e));
+  }
+  if (typeOf(j) === 'wrist') {
+   const curl = (v[3] || 0) / 100;
+   for (const [b, fs, f, k] of FINGERS) if (fs === s) { const amt = f === 1 ? [0, 25, 35][k - 1] : [65, 85, 60][k - 1]; _e.set(rad(curl * amt * CURL), 0, 0); bones[b].quaternion.copy(restQ[b]).multiply(_q.setFromEuler(_e)); }
+  }
+ }
+ fig.rotation.y = rad(st.view.turn); fig.position.y = 0;
+ fig.updateMatrixWorld(true);
+ if (st.view.lock) { const b = skinnedBox(); fig.position.y = -b.min.y; fig.updateMatrixWorld(true); }
+ mesh.boundingSphere = null; mesh.boundingBox = null;
+ render();
+}
+const CURL = -1;
+function skinnedBox() { mesh.computeBoundingBox(); const b = mesh.boundingBox.clone().applyMatrix4(mesh.matrixWorld); mesh.boundingBox = null; return b; }
+
+function applyLight() {
+ const az = rad(st.view.lightAz), el = rad(st.view.lightEl), r = 6;
+ sun.position.set(Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r + D.H * .5, Math.cos(az) * Math.cos(el) * r);
+ sun.target.position.set(0, D.H * .5, 0);
+ const sc = sun.shadow.camera; sc.left = sc.bottom = -2.4; sc.right = sc.top = 2.4; sc.near = .1; sc.far = 14; sc.updateProjectionMatrix();
+ render();
+}
+function makeGrid() {
+ if (grid) { scene.remove(grid); grid.geometry.dispose(); }
+ grid = new THREE.GridHelper(6, 24, css('--grid'), css('--grid')); grid.position.y = .001; grid.visible = st.view.grid; scene.add(grid);
+}
+function frame() {
+ const b = skinnedBox(), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
+ const dir = camera.position.clone().sub(controls.target).normalize(), dist = Math.max(z.y, Math.max(z.x, z.z) * .85) * 2.5 + .05;
+ controls.target.copy(c); camera.position.copy(c).add(dir.multiplyScalar(dist)); controls.update(); render();
+}
+let raf = 0;
+function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderer.render(scene, camera); }); }
+const stage = $('#stage');
+new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }).observe(stage);
+
+// ---------- picking ----------
+const ray = new THREE.Raycaster(); let down = null, pointers = 0;
+canvas.addEventListener('pointerdown', e => { pointers++; down = pointers === 1 ? { x:e.clientX, y:e.clientY, t:performance.now() } : null; });
+const up = e => {
+ pointers = Math.max(0, pointers - 1);
+ if (e.type === 'pointerup' && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && performance.now() - down.t < 450) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+  const hit = ray.intersectObject(mesh, false)[0];
+  select(hit ? ALLJ[VJ[hit.face.a]] : null, !!hit);
+ }
+ down = null;
+};
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+
+// ---------- undo ----------
+const hist = [];
+const snapState = () => JSON.stringify({ body: st.body, pose: st.pose });
+function pushUndo(s) { hist.push(s || snapState()); if (hist.length > 80) hist.shift(); $('#undo').disabled = false; }
+$('#undo').onclick = () => {
+ const s = hist.pop(); if (!s) return; const o = JSON.parse(s); st.body = o.body; st.pose = o.pose;
+ $('#undo').disabled = !hist.length; shapeBody(); frame(); syncBody(); renderPoseUI(); save(); toast('Undone');
+};
+
+// ---------- UI helpers ----------
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1400); }
+const hideHint = () => { const h = $('#hint'); if (!h) return; h.style.opacity = 0; setTimeout(() => h.remove(), 450); };
+function slider(o) {
+ const w = document.createElement('div'); w.className = 'sl';
+ const id = 's' + Math.random().toString(36).slice(2, 8);
+ w.innerHTML = `<label for="${id}"></label><output></output><input id="${id}" type="range">`;
+ const [lab, out, inp] = w.children; lab.textContent = o.label;
+ Object.assign(inp, { min:o.min, max:o.max, step:o.step || 1 }); inp.value = o.value;
+ let pending = null; const show = () => { out.textContent = o.fmt(+inp.value); };
+ inp.addEventListener('input', () => { if (o.undo && !pending) pending = snapState(); o.onInput(+inp.value); show(); });
+ inp.addEventListener('change', () => { if (pending) { pushUndo(pending); pending = null; } if (o.onChange) o.onChange(); save(); });
+ show(); w.set = v => { inp.value = v; show(); };
+ return w;
+}
+function chips(el, items, isOn, onTap) {
+ el.innerHTML = '';
+ for (const [label, val] of items) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; b.setAttribute('aria-pressed', isOn(val)); b.onclick = () => onTap(val); el.appendChild(b); }
+}
+const tabs = [...document.querySelectorAll('[data-tab]')];
+function tab(name) { $('#panel').scrollTop = 0; tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); ['body','pose','view'].forEach(n => $('#p-' + n).hidden = n !== name); }
+tabs.forEach(b => b.onclick = () => tab(b.dataset.tab));
+
+// ---------- Body tab ----------
+const ageFmt = a => a < 18 ? Math.round(a) + (Math.round(a) === 1 ? ' yr' : ' yrs') : 'Adult';
+const ageNote = document.createElement('p'); ageNote.className = 'note';
+const AGES = [['Baby', 1], ['Toddler', 3], ['Kid', 7], ['Teen', 14], ['Adult', 25]];
+const bodyChange = () => { shapeBody(); frame(); save(); };
+const sAge = slider({ label:'Exact age', min:1, max:25, step:.5, value:st.body.age, undo:true, fmt:ageFmt, onChange:frame,
+ onInput:v => { st.body.age = v; shapeBody(); syncNote(); syncAgeChips(); } });
+function syncNote() {
+ const cm = Math.round(D.H * 100), inch = Math.round(D.H / .0254);
+ ageNote.textContent = `${D.heads.toFixed(1)} heads tall · ${Math.floor(inch / 12)}′${inch % 12}″ (${cm} cm)`;
+}
+function syncAgeChips() { chips($('#ageChips'), AGES, a => Math.abs(a - st.body.age) < .3, a => { pushUndo(); st.body.age = a; bodyChange(); syncBody(); }); }
+$('#ageSl').append(sAge, ageNote);
+const band = (labels) => x => labels[Math.min(labels.length - 1, Math.floor(x * labels.length))];
+const sW = slider({ label:'Weight', min:0, max:1, step:.02, value:st.body.weight, undo:true, onChange:frame, fmt:x => x < .12 ? 'Very slim' : x < .35 ? 'Slim' : x < .65 ? 'Average' : x < .8 ? 'Soft' : x < .92 ? 'Heavy' : 'Very heavy', onInput:v => { st.body.weight = v; shapeBody(); syncNote(); } });
+const sM = slider({ label:'Muscle', min:0, max:1, step:.02, value:st.body.muscle, undo:true, onChange:frame, fmt:x => x < .12 ? 'Very low' : x < .35 ? 'Low' : x < .65 ? 'Average' : x < .8 ? 'Toned' : x < .92 ? 'Muscular' : 'Very muscular', onInput:v => { st.body.muscle = v; shapeBody(); } });
+const sG = slider({ label:'Body type', min:0, max:1, step:.02, value:st.body.gender, undo:true, onChange:frame, fmt:band(['Female','Mostly female','Neutral','Mostly male','Male']), onInput:v => { st.body.gender = v; shapeBody(); syncNote(); } });
+const gNote = document.createElement('p'); gNote.className = 'note'; gNote.textContent = 'Body model: MakeHuman (CC0). Figures are smooth, like an art mannequin.';
+$('#buildSl').append(sG, sW, sM, gNote);
+function syncBody() { sAge.set(st.body.age); sW.set(st.body.weight); sM.set(st.body.muscle); sG.set(st.body.gender); syncNote(); syncAgeChips(); }
+$('#resetBody').onclick = () => { pushUndo(); st.body = structuredClone(DEF.body); bodyChange(); syncBody(); toast('Body reset'); };
+
+// ---------- Pose tab ----------
+let curGroup = 0;
+function select(n, fromTap) {
+ sel = n; hideHint();
+ if (n) { curGroup = GROUPS.findIndex(g => g[1].includes(n)); if (fromTap) tab('pose'); }
+ $('#tag').style.display = n ? 'block' : 'none'; $('#tag').textContent = n ? nice(n) : '';
+ colorize(); renderPoseUI();
+}
+function setPose(p, msg) { pushUndo(); st.pose = structuredClone(p); applyPose(); frame(); renderPoseUI(); save(); if (msg) toast(msg); }
+function renderPoseUI() {
+ chips($('#presets'), Object.keys(PRESETS).map(k => [k, k]), () => false, k => setPose(PRESETS[k], k));
+ chips($('#groups'), GROUPS.map((g, i) => [g[0], i]), i => i === curGroup, i => { curGroup = i; select(GROUPS[i][1][0]); });
+ chips($('#parts'), GROUPS[curGroup][1].map(n => [sideOf(n) ? NAMES[typeOf(n)][0].toUpperCase() + NAMES[typeOf(n)].slice(1) : NAMES[n], n]), n => n === sel, n => select(n));
+ const box = $('#jointBox'); box.innerHTML = '';
+ if (!sel) { box.innerHTML = '<p class="empty">Tap a body part on the model, or pick one above.</p>'; return; }
+ const h = document.createElement('h2'); h.textContent = nice(sel); box.appendChild(h);
+ const v = st.pose[sel] || [0, 0, 0, 0];
+ CH[typeOf(sel)].forEach((c, i) => {
+  if (!c) return;
+  box.appendChild(slider({ label:c[0], min:c[1], max:c[2], value:v[i] || 0, undo:true, fmt:x => Math.round(x) + (i === 3 ? '%' : '°'),
+   onInput:x => { const p = st.pose[sel] || (st.pose[sel] = [0, 0, 0, 0]); p[i] = x; applyPose(); } }));
+ });
+ const row = document.createElement('div'); row.className = 'row'; const s = sideOf(sel);
+ if (s) {
+  const arm = /shoulder|elbow|wrist/.test(sel), other = s === 'L' ? 'R' : 'L';
+  const b = document.createElement('button'); b.className = 'btn'; b.textContent = `Mirror ${arm ? 'arm' : 'leg'} to ${other === 'R' ? 'right' : 'left'}`;
+  b.onclick = () => { pushUndo(); for (const t of (arm ? ['shoulder','elbow','wrist'] : ['hip','knee','ankle'])) st.pose[t + other] = [...(st.pose[t + s] || [0, 0, 0, 0])]; applyPose(); save(); toast('Mirrored'); };
+  row.appendChild(b);
+ }
+ const r = document.createElement('button'); r.className = 'btn'; r.textContent = 'Reset part';
+ r.onclick = () => { pushUndo(); delete st.pose[sel]; applyPose(); renderPoseUI(); save(); };
+ row.appendChild(r); box.appendChild(row);
+}
+$('#resetPose').onclick = () => setPose({}, 'Pose reset');
+const lock = $('#lock'); lock.checked = st.view.lock;
+lock.onchange = () => { st.view.lock = lock.checked; applyPose(); save(); };
+
+// ---------- View tab ----------
+function orbitTo(azDeg, elDeg) {
+ const t = controls.target, off = camera.position.clone().sub(t), dist = off.length();
+ const az = azDeg == null ? Math.atan2(off.x, off.z) : rad(azDeg), el = elDeg == null ? Math.asin(clamp(off.y / dist, -1, 1)) : rad(elDeg);
+ camera.position.set(t.x + Math.sin(az) * Math.cos(el) * dist, t.y + Math.sin(el) * dist, t.z + Math.cos(az) * Math.cos(el) * dist);
+ controls.update(); render();
+}
+chips($('#angles'), [['Front', 0], ['¾ view', 40], ['Side', 90], ['Back', 180]], () => false, a => orbitTo(a, null));
+chips($('#heights'), [['Low angle', -6], ['Eye level', 6], ['High angle', 40]], () => false, e => orbitTo(null, e));
+$('#turnSl').append(slider({ label:'Turn', min:-180, max:180, value:st.view.turn, fmt:x => Math.round(x) + '°', onInput:x => { st.view.turn = x; applyPose(); } }));
+function syncStyles() { chips($('#styles'), [['Shaded', 'shaded'], ['Toon', 'toon'], ['Silhouette', 'silhouette']], s => s === st.view.style, s => { st.view.style = s; makeMat(); colorize(); syncStyles(); save(); }); }
+syncStyles();
+$('#lightSl').append(
+ slider({ label:'Direction', min:-180, max:180, value:st.view.lightAz, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightAz = x; applyLight(); } }),
+ slider({ label:'Height', min:5, max:85, value:st.view.lightEl, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightEl = x; applyLight(); } }));
+const gridSw = $('#grid'); gridSw.checked = st.view.grid; gridSw.onchange = () => { st.view.grid = gridSw.checked; grid.visible = st.view.grid; render(); save(); };
+
+// ---------- snapshot ----------
+let dl = null;
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(x => { dl = x; }).catch(() => {});
+$('#snap').onclick = () => {
+ const keep = sel; sel = null; colorize(); renderer.render(scene, camera);
+ canvas.toBlob(async b => {
+  sel = keep; colorize();
+  const name = `pose-ref-${Date.now()}.png`;
+  if (dl) { try { await dl.save({ filename:name, data:b }); toast('Image saved'); } catch (e) { toast(e && e.code === 'declined' ? 'Not saved' : 'Could not save here'); } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Image saved');
+ }, 'image/png');
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { makeGrid(); colorize(); });
+
+// ---------- start ----------
+makeGrid(); shapeBody(); applyLight();
+controls.target.set(0, D.H * .5, 0);
+camera.position.set(D.H * .6, D.H * .6, D.H * 2.4);
+frame(); syncBody(); renderPoseUI();
+loadPill.remove();
+setTimeout(hideHint, 7000);
+window.__ready = true;
+</script>
+</body>
+</html>

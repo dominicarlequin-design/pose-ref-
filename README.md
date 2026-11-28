@@ -1,0 +1,32 @@
+# Pose Ref
+
+A posable 3D mannequin for drawing reference. It works on iPhone, iPad and desktop.
+
+## What it does
+
+- **Body:** an anatomically accurate human body (MakeHuman, CC0) from age 1 to adult, with real proportions and average heights by age, and sliders for body type (female to male), weight and muscle. Figures are smooth like an art mannequin.
+- **Pose:** tap a body part to select it, then bend, twist or tilt it. Presets are Stand, Relaxed, Walk, Run, Sit, Kneel, Crawl, Reach and T-pose. You can mirror an arm or leg to the other side, undo changes, and keep the feet on the floor.
+- **View:** orbit by dragging and zoom by pinching. Camera presets are Front, ¾, Side and Back, plus Low, Eye-level and High angles. You can turn the figure, choose Shaded, Toon or Silhouette, move the light, and show head guide lines and a floor grid.
+- **Save PNG:** downloads the current view as an image.
+
+Your last body, pose and view settings are saved in your browser.
+
+## Deploy from your iPhone
+
+Vercel watches this repo. Every push to `main` deploys automatically.
+
+1. Open this repo in the GitHub app or on github.com in Safari.
+2. Open `index.html`, tap the pencil to edit, then commit to `main`.
+3. Vercel rebuilds within about a minute.
+
+You can also ask Claude to make a change and push it.
+
+## Add to your Home Screen
+
+Open the live site in Safari, tap Share, then tap **Add to Home Screen**. It opens full screen like an app.
+
+## Stack
+
+`index.html` loads Three.js 0.160 from a CDN, plus `data/body-data.json` and `data/body.json` (1.5 MB gzipped). There's no build step.
+
+The body data comes from [MakeHuman](https://github.com/makehumancommunity/makehuman) assets, released as CC0. `tools/pack_makehuman.py` rebuilds it from a MakeHuman checkout.
