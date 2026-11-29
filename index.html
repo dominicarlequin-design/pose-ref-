@@ -43,6 +43,8 @@ button:active{transform:scale(.97)}
 .pill{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 2px 10px #0002}
 #comp{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #tag{left:12px;top:12px;font-weight:600;display:none}
+#app.loading .pane,#app.loading #hint{visibility:hidden}
+#app.loading #panel::after{content:"Loading body…";display:block;padding:24px 0;color:var(--muted);text-align:center}
 #loading{left:50%;top:45%;transform:translateX(-50%);font-weight:600}
 #hint{left:50%;bottom:12px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);text-align:center;color:var(--muted);transition:opacity .4s}
 #toast{left:50%;top:12px;transform:translate(-50%,-8px);opacity:0;transition:.25s;font-weight:600;pointer-events:none}
@@ -50,13 +52,13 @@ button:active{transform:scale(.97)}
 #panel{background:var(--panel);border-top:1px solid var(--line);max-height:46dvh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
 .seg{position:sticky;top:0;z-index:2;background:var(--panel);padding:10px 0 6px}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:var(--chip);border-radius:12px;padding:4px}
-.tabs button{height:40px;font-size:15px;padding:0;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted)}
+.tabs button{height:44px;font-size:15px;padding:0;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted)}
 .tabs button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0002}
 .pane[hidden]{display:none}
 .group{padding:12px 0;border-bottom:1px solid var(--line)}
 .group:last-child{border-bottom:0}
 .group h2{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
-.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0}
 .chips::-webkit-scrollbar{display:none}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
 .chip{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-weight:500;font-size:15px}
@@ -92,7 +94,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .fg[open] summary::after{content:"–"}
 .fg summary small{font-weight:500;color:var(--muted);font-size:13px;margin-left:auto;margin-right:12px}
 .empty{color:var(--muted);font-size:15px;margin:8px 0}
-@media (min-width:860px){
+@media (min-width:760px){
  #app{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr)}
  .bar{grid-column:1/-1}
  #panel{grid-column:2;grid-row:2;max-height:none;border-top:0;border-left:1px solid var(--line)}
@@ -102,7 +104,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
-<div id="app">
+<div id="app" class="loading">
  <header class="bar">
   <h1>Pose Ref</h1>
   <button id="undo" class="icon" aria-label="Undo" disabled><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -167,29 +169,31 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   </div>
 
   <div class="pane" id="p-view" hidden>
-   <div class="group">
+   <details class="fg vg" open><summary>Camera<small></small></summary>
+    <p class="note">Angle</p><div class="chips" id="angles"></div>
+    <p class="note">Height</p><div class="chips" id="heights"></div>
+    <div id="turnSl"></div>
+   </details>
+   <details class="fg vg"><summary>Guides<small></small></summary>
     <label class="sw"><span>Proportion guide</span><input type="checkbox" role="switch" id="guide"></label>
     <p class="note">Head units counted down from the top of the head, measured standing. Red lines show where landmarks fall.</p>
-   </div>
-   <div class="group"><h2>Foreshortening</h2>
+    <label class="sw"><span>Cross-contour lines</span><input type="checkbox" role="switch" id="contours"></label>
+    <label class="sw"><span>Floor grid</span><input type="checkbox" role="switch" id="grid"></label>
+   </details>
+   <details class="fg vg"><summary>Lens and foreshortening<small></small></summary>
     <div class="chips" id="lenses"></div>
     <div id="lensSl"></div>
     <p class="note">The figure stays the same size while perspective changes. Go wide and orbit close to a reaching arm or a foot to exaggerate it.</p>
-    <label class="sw"><span>Cross-contour lines</span><input type="checkbox" role="switch" id="contours"></label>
-   </div>
-   <div class="group"><h2>Composition</h2>
-    <div class="chips" id="frames"></div>
-    <div class="chips" id="comps" style="margin-top:8px"></div>
+   </details>
+   <details class="fg vg"><summary>Composition<small></small></summary>
+    <p class="note">Frame</p><div class="chips" id="frames"></div>
+    <p class="note">Guide</p><div class="chips" id="comps"></div>
     <p class="note">Save PNG crops to the frame.</p>
-   </div>
-   <div class="group"><h2>Camera angle</h2><div class="chips wrap" id="angles"></div>
-    <div class="chips wrap" id="heights" style="margin-top:8px"></div></div>
-   <div class="group"><h2>Turn the figure</h2><div id="turnSl"></div></div>
-   <div class="group"><h2>Style</h2><div class="chips wrap" id="styles"></div></div>
-   <div class="group"><h2>Light</h2><div id="lightSl"></div></div>
-   <div class="group">
-    <label class="sw"><span>Floor grid</span><input type="checkbox" role="switch" id="grid"></label>
-   </div>
+   </details>
+   <details class="fg vg"><summary>Style and light<small></small></summary>
+    <div class="chips" id="styles"></div>
+    <div id="lightSl"></div>
+   </details>
   </div>
  </section>
 </div>
@@ -502,26 +506,30 @@ function textSprite(text, color, h, align) {
  g.font = `600 ${fs}px Archivo, system-ui, sans-serif`; c.width = Math.ceil(g.measureText(text).width) + 24; c.height = fs + 20;
  g.font = `600 ${fs}px Archivo, system-ui, sans-serif`; g.fillStyle = color; g.textBaseline = 'middle'; g.fillText(text, 12, c.height / 2);
  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
- const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:t, depthTest:false, transparent:true }));
- sp.scale.set(h * c.width / c.height, h, 1); sp.center.set(align === 'right' ? 1 : 0, .5); sp.renderOrder = 11; return sp;
+ const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:t, depthTest:false, transparent:true, sizeAttenuation:false }));
+ sp.userData.px = h; sp.userData.aspect = c.width / c.height; sp.scale.set(.03 * sp.userData.aspect, .03, 1); sp.center.set(align === 'right' ? 1 : 0, .5); sp.renderOrder = 11; return sp;
+}
+function sizeLabels() { // keep guide text the same size on screen at any zoom
+ const vh = renderer.domElement.clientHeight || 400, k = 2 / vh * Math.tan(rad(camera.fov / 2));
+ for (const o of guide.children) if (o.isSprite) o.scale.set(o.userData.px * k * o.userData.aspect, o.userData.px * k, 1);
 }
 function buildGuide() {
  guide.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
- guide.clear(); guide.visible = st.view.guide;
+ guide.clear(); guide.visible = st.view.guide && !inFace;
  const H = D.H, h = H / D.heads, w = Math.max(.32 * H, .3), ink = css('--ink'), acc = css('--accent'), th = Math.max(.045, H * .028);
  const pts = [], n = Math.ceil(D.heads - .02);
  for (let i = 0; i <= n; i++) { const y = Math.max(0, H - i * h); pts.push(-w, y, 0, w, y, 0); }
  pts.push(-w, 0, 0, -w, H, 0);
  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
  const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color:ink, transparent:true, opacity:.45, depthTest:false })); lines.renderOrder = 10; guide.add(lines);
- for (let k = 1; k <= n; k++) { const sp = textSprite(String(k), ink, th, 'right'); sp.position.set(-w - .02, Math.max(H - (k - .5) * h, h * .25), 0); guide.add(sp); }
+ for (let k = 1; k <= n; k++) { const sp = textSprite(String(k), ink, 13, 'right'); sp.position.set(-w - .02, Math.max(H - (k - .5) * h, h * .25), 0); guide.add(sp); }
  const mp = []; for (const [, y] of D.marks) mp.push(w * .15, y, 0, w, y, 0);
  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mp, 3));
  const ml = new THREE.LineSegments(mg, new THREE.LineBasicMaterial({ color:acc, depthTest:false })); ml.renderOrder = 10; guide.add(ml);
- for (const [name, y] of D.marks) { const sp = textSprite(`${name} ${((H - y) / h).toFixed(1)}`, acc, th * .8, 'left'); sp.position.set(w + .02, y, 0); guide.add(sp); }
+ for (const [name, y] of D.marks) { const sp = textSprite(`${name} ${((H - y) / h).toFixed(1)}`, acc, 12, 'left'); sp.position.set(w + .02, y, 0); guide.add(sp); }
 }
 let raf = 0;
-function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; guide.rotation.y = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); renderer.render(scene, camera); }); }
+function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sizeLabels(); guide.rotation.y = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); renderer.render(scene, camera); }); }
 const stage = $('#stage');
 new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }).observe(stage);
 
@@ -571,7 +579,7 @@ function chips(el, items, isOn, onTap) {
  for (const [label, val] of items) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; b.setAttribute('aria-pressed', isOn(val)); b.onclick = () => onTap(val); el.appendChild(b); }
 }
 const tabs = [...document.querySelectorAll('[data-tab]')];
-function tab(name) { $('#panel').scrollTop = 0; tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); ['body','face','pose','clothes','view'].forEach(n => $('#p-' + n).hidden = n !== name); if (name === 'face' && !faceFramed) { faceFramed = true; frameFace(); } if (typeof colorClothes === 'function' && R.H) colorClothes(); }
+function tab(name) { $('#panel').scrollTop = 0; tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); ['body','face','pose','clothes','view'].forEach(n => $('#p-' + n).hidden = n !== name); if (name === 'face') { faceFramed = true; frameFace(); } else if (inFace) { inFace = false; guide.visible = st.view.guide; frame(); } if (typeof colorClothes === 'function' && R.H) colorClothes(); }
 tabs.forEach(b => b.onclick = () => tab(b.dataset.tab));
 
 // ---------- Body tab ----------
@@ -653,7 +661,7 @@ syncStyles();
 $('#lightSl').append(
  slider({ label:'Direction', min:-180, max:180, value:st.view.lightAz, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightAz = x; applyLight(); } }),
  slider({ label:'Height', min:5, max:85, value:st.view.lightEl, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightEl = x; applyLight(); } }));
-const guideSw = $('#guide'); guideSw.checked = st.view.guide; guideSw.onchange = () => { st.view.guide = guideSw.checked; guide.visible = st.view.guide; render(); save(); };
+const guideSw = $('#guide'); guideSw.checked = st.view.guide; guideSw.onchange = () => { st.view.guide = guideSw.checked; guide.visible = st.view.guide && !inFace; render(); save(); };
 const gridSw = $('#grid'); gridSw.checked = st.view.grid; gridSw.onchange = () => { st.view.grid = gridSw.checked; grid.visible = st.view.grid; render(); save(); };
 
 // ---------- foreshortening: lens (focal length on a 35mm frame) ----------
@@ -1062,12 +1070,14 @@ const FACE_GROUPS = [
  ['Ears', [['ear-size', 'Size'], ['ear-out', 'Stick out'], ['ear-angle', 'Angle'], ['ear-lobes', 'Lobes']]],
  ['Neck', [['neck-width', 'Width'], ['neck-length', 'Length'], ['double-chin', 'Double chin']]],
 ];
-let faceFramed = false, faceSliders = {};
+let faceFramed = false, faceSliders = {}, inFace = false;
+document.querySelectorAll('.vg').forEach(d => d.addEventListener('toggle', () => { if (d.open) document.querySelectorAll('.vg').forEach(o => { if (o !== d) o.open = false; }); }));
 function frameFace() {
  fig.updateMatrixWorld(true);
  const hb = bones[BI.head], p = new THREE.Vector3().setFromMatrixPosition(hb.matrixWorld), h = D.H / D.heads;
  const c = p.clone().add(new THREE.Vector3(0, h * .12, 0)), dir = camera.position.clone().sub(controls.target).normalize();
  if (Math.abs(dir.y) > .5) dir.set(0, .1, 1).normalize();
+ inFace = true; guide.visible = false;
  controls.target.copy(c); camera.position.copy(c).add(dir.multiplyScalar(h * 4.2 * Math.tan(rad(15)) / Math.tan(rad(camera.fov / 2)))); controls.update(); render();
 }
 const faceFmt = v => Math.abs(v) < .02 ? 'Default' : (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 100);
@@ -1086,20 +1096,20 @@ function renderFaceUI() {
  swatchRow($('#eyeSw'), EYES, st.eye, (hex, live) => { if (!live) pushUndo(); st.eye = hex; colorize(); if (!live) renderFaceUI(); save(); }, true);
  chips($('#headShapes'), HEADS, v => v === st.faceShape, v => { pushUndo(); st.faceShape = v; shapeBody(); renderFaceUI(); save(); });
  for (const k in faceSliders) faceSliders[k].set(st.face[k] || 0);
- document.querySelectorAll('.fg').forEach(d => { const n = FACE_GROUPS.find(g => g[0] === d.dataset.g)[1].filter(([k]) => Math.abs(st.face[k] || 0) > .02).length; d.querySelector('small').textContent = n ? n + ' changed' : ''; });
+ document.querySelectorAll('#faceGroups .fg').forEach(d => { const n = FACE_GROUPS.find(g => g[0] === d.dataset.g)[1].filter(([k]) => Math.abs(st.face[k] || 0) > .02).length; d.querySelector('small').textContent = n ? n + ' changed' : ''; });
 }
 {
  const box = $('#faceGroups');
  for (const [g, items] of FACE_GROUPS) {
   const d = document.createElement('details'); d.className = 'fg'; d.dataset.g = g;
   d.innerHTML = '<summary></summary>'; d.firstChild.textContent = g; d.firstChild.appendChild(document.createElement('small'));
-  d.addEventListener('toggle', () => { if (d.open) document.querySelectorAll('.fg').forEach(o => { if (o !== d) o.open = false; }); });
+  d.addEventListener('toggle', () => { if (d.open) document.querySelectorAll('#faceGroups .fg').forEach(o => { if (o !== d) o.open = false; }); });
   for (const [k, label] of items) { const w = slider({ label, min:-1, max:1, step:.02, value:st.face[k] || 0, undo:true, fmt:faceFmt, onChange:renderFaceUI, onInput:v => { st.face[k] = v; faceChange(); } }); faceSliders[k] = w; d.appendChild(w); }
   box.appendChild(d);
  }
 }
 $('#faceZoom').onclick = () => frameFace();
-$('#bodyZoom').onclick = () => frame();
+$('#bodyZoom').onclick = () => { inFace = false; guide.visible = st.view.guide; frame(); };
 $('#faceReset').onclick = () => { pushUndo(); st.face = {}; st.faceShape = 'none'; shapeBody(); renderFaceUI(); save(); toast('Face reset'); };
 $('#faceRandom').onclick = () => {
  pushUndo(); st.face = {};
@@ -1132,7 +1142,7 @@ camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix();
 controls.target.set(0, D.H * .5, 0);
 camera.position.set(D.H * .6, D.H * .6, D.H * 2.4);
 frame(); syncBody(); renderPoseUI(); renderClothesUI(); renderFaceUI();
-loadPill.remove();
+loadPill.remove(); $('#app').classList.remove('loading');
 setTimeout(hideHint, 7000);
 window.__ready = true;
 </script>
