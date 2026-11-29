@@ -472,9 +472,9 @@ function browMat(m) {
     float ax = abs(vFuv.x), y = vFuv.y, nose = vFaceL.x, lt = vFaceL.y, lb = vFaceL.z, chin = vFaceL.w, mw = vFaceM.x, hw = vFaceM.y, k = vFaceM.z;
     float must = smoothstep(nose - 0.02, nose - 0.22, y) * smoothstep(lt - 0.35, lt - 0.1, y) * smoothstep(mw + 0.3, mw + 0.05, ax + max(0.0, (lt - y)) * 0.0);
     must = max(must, smoothstep(lt - 0.1, lt - 0.6, y) * smoothstep(lb - 0.2, lb + 0.2, y) * smoothstep(mw + 0.3, mw + 0.1, ax) * smoothstep(mw - 0.2, mw, ax));
-    float chinM = smoothstep(lb + 0.15, lb - 0.15, y) * smoothstep(chin - 1.1, chin - 0.7, y) * smoothstep(mw + 0.1, mw - 0.2, ax);
+    float chinM = smoothstep(lb + 0.15, lb - 0.15, y) * smoothstep(chin - 0.7, chin - 0.3, y) * smoothstep(mw + 0.1, mw - 0.2, ax);
     float line = nose - 0.25 + 0.55 * max(0.0, ax - mw) - 0.15 * smoothstep(mw + 0.3, mw - 0.2, ax);
-    float full = smoothstep(line + 0.12, line - 0.12, y) * smoothstep(chin - 1.3, chin - 0.85, y) * smoothstep(hw + 0.2, hw - 0.05, ax);
+    float full = smoothstep(line + 0.12, line - 0.12, y) * smoothstep(chin - 0.75, chin - 0.3, y) * smoothstep(hw + 0.2, hw - 0.05, ax);
     float m = k < 1.5 ? max(max(must, chinM), full) * 0.42 : k < 2.5 ? must : k < 3.5 ? max(must, chinM) : max(max(must, chinM), full);
     m *= 1.0 - smoothstep(0.42, 0.62, vFaceM.w) * smoothstep(lt - 0.05, lt - 0.2, y);
     float grain = 0.75 + 0.25 * fract(sin(dot(floor(vFuv * 60.0), vec2(12.9898, 78.233))) * 43758.5453);
@@ -1281,6 +1281,10 @@ function hullFill(groups, Q, ax, az, amt) {
  }
 }
 function shellMesh(p, sc) {
+ if (['top', 'dress', 'bottom'].includes(TYPES[p.type].kind)) { // even out the cut line so hems and necklines don't zigzag along the mesh
+  const s2 = new Float32Array(sc);
+  for (let it = 0; it < 3; it++) { s2.set(sc); for (let v = 0; v < N; v++) { const o0 = NB.off[v], o1 = NB.off[v + 1]; if (o1 === o0 || Math.abs(s2[v]) > .25) continue; let a = 0; for (let j = o0; j < o1; j++) a += s2[NB.list[j]]; sc[v] = s2[v] * .5 + a / (o1 - o0) * .5; } }
+ }
  const NR = geo.attributes.normal.array, off = fitOff(p), shoe = TYPES[p.type].kind === 'shoes';
  const sole = shoe ? (p.opts.shoeH === 'boot' ? .022 : .016) * clamp(R.H / 1.69, .5, 1) : 0;
  const pos = [], si = [], sw = [], ct = [], vj = [], idx = [], srcV = [], map = new Int32Array(N).fill(-1), emap = new Map();
@@ -1288,15 +1292,18 @@ function shellMesh(p, sc) {
  const DZ = new Float32Array(N), fi = FITS.findIndex(f => f[1] === p.fit), kd = TYPES[p.type].kind;
  if ((kd === 'top' || kd === 'dress' || kd === 'bra') && fi > 0) {
   // on male chests the shirt hangs straight down from the pecs instead of wrapping under them
-  const male = clamp((st.body.gender - .5) * 2, 0, 1), amt = Math.min(1, [0, .55, .85, 1, 1][fi] + male * .3), fall = [0, 1.1, .7, .45, .25][fi] * (1 - male * .6), H = R.H;
-  const aL = jointPos('breast.L____tail'), aR = jointPos('breast.R____tail'), ax = (Math.abs(aL.x) + Math.abs(aR.x)) / 2, ay = (aL.y + aR.y) / 2, az = Math.max(aL.z, aR.z) + NR[0] * 0;
+  const male = clamp((st.body.gender - .5) * 2, 0, 1), amt = Math.min(1, [0, .6, .95, 1, 1][fi] + male * .3), fall = [0, .9, .5, .32, .2][fi] * (1 - male * .45), H = R.H;
+  // the bust point on the surface (the joint sits inside the breast)
+  const surf = sd => { const jn = jointPos(`breast.${sd}____tail`); let b = -1; for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso || Math.abs(POS[v * 3] - jn.x) > H * .02 || Math.abs(POS[v * 3 + 1] - jn.y) > H * .02) continue; if (b < 0 || POS[v * 3 + 2] > POS[b * 3 + 2]) b = v; } return b < 0 ? jn : new THREE.Vector3().fromArray(POS, b * 3); };
+  const aL = surf('L'), aR = surf('R'), ax = (Math.abs(aL.x) + Math.abs(aR.x)) / 2, ay = (aL.y + aR.y) / 2, az = Math.max(aL.z, aR.z);
+  let zc = 0, zn = 0; for (let v = 0; v < N; v++) if (KIND[v] === K.torso && Math.abs(POS[v * 3 + 1] - ay) < H * .03) { zc += POS[v * 3 + 2]; zn++; } zc = zn ? zc / zn : az - H * .08; // middle of the chest, front to back
+  const soft = d => Math.sqrt(d * d + (H * .03) ** 2) - H * .03, sm = (a, b, t) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   for (let v = 0; v < N; v++) {
    if (sc[v] < -.3 || (KIND[v] !== K.torso && KIND[v] !== K.neck)) continue;
    const x = Math.abs(POS[v * 3]), y = POS[v * 3 + 1], z = POS[v * 3 + 2] + NR[v * 3 + 2] * off;
-   if (z < az - H * .09) continue;
-   const wx = x <= ax ? 1 : clamp(1 - (x - ax) / (H * .09), 0, 1); if (!wx) continue;
-   const env = az + off - (y >= ay ? (y - ay) * 1.3 : (ay - y) * fall);
-   if (env > z) DZ[v] = Math.min((env - z) * amt * wx, H * .08);
+   const g = Math.max(sm(-.55, -.15, NR[v * 3 + 2]), sm(-.15, -.5, NR[v * 3 + 1]) * (y < ay ? 1 : 0)) * sm(zc, zc + H * .02, POS[v * 3 + 2]), wx = 1 - sm(ax, ax + H * .1, x); if (!g || !wx) continue;
+   const env = az + off - soft(y - ay) * (y >= ay ? 1.3 : fall);   // rounded, so there is no point at the nipple or crease under the bust
+   if (env > z) DZ[v] = Math.min((env - z) * amt * wx * g, H * .08);
   }
  }
  const Q = new Float32Array(N * 3), act = new Uint8Array(N);
@@ -1388,9 +1395,34 @@ function shellMesh(p, sc) {
   } };
   hugEdges();
  }
- // male chests: a shirt passes smoothly over the nipples instead of tenting on them
- if ((kd === 'top' || kd === 'dress') && st.body.gender > .6) {
-  const k = clamp((st.body.gender - .6) * 2.5, 0, 1), rn = R.H * .04, nip = ['L', 'R'].map(sd => jointPos(`breast.${sd}____tail`)), T3 = new Float32Array(N * 3), w = new Float32Array(N);
+ // fabric spans across the chest: wrap each slice of the chest in its outline, so it bridges the cleavage and the line between the pecs
+ if ((kd === 'top' || kd === 'dress') && fi >= 0) {
+  const by = (jointPos('breast.L____tail').y + jointPos('breast.R____tail').y) / 2, y0 = by - R.H * .005, y1 = Math.min(R.sh.L.y, R.sh.R.y) - R.H * .01, dy = R.H * .008, sl = new Map();
+  for (let v = 0; v < N; v++) { if (!act[v] || KIND[v] !== K.torso) continue; const y = Q[v * 3 + 1]; if (y < y0 || y > y1) continue; const key = Math.floor(y / dy); if (!sl.has(key)) sl.set(key, []); sl.get(key).push(v); }
+  hullFill(sl.values(), Q, 0, 2, [.4, .55, .7, .8, .85][fi]);
+  // then relax the front of the chest outward only, which fills the cleavage and the crease under the bust like fabric pulled across them
+  const zone = new Float32Array(N), T5 = new Float32Array(N * 3), capC = R.H * .035 * [.4, .7, 1, 1, 1][fi], movedC = new Float32Array(N);
+  for (const vs of sl.values()) for (const v of vs) zone[v] = clamp((NR[v * 3 + 2] - .05) / .3, 0, 1);
+  for (let v = 0; v < N; v++) if (!zone[v] && act[v] && KIND[v] === K.torso && Q[v * 3 + 1] > y0 - R.H * .14 && Q[v * 3 + 1] < y0 && NR[v * 3 + 2] > .05) zone[v] = clamp((NR[v * 3 + 2] - .05) / .3, 0, 1) * clamp((Q[v * 3 + 1] - (y0 - R.H * .14)) / (R.H * .05), 0, 1);
+  for (let it = 0; it < 30; it++) {
+   T5.set(Q);
+   for (let v = 0; v < N; v++) {
+    if (!zone[v]) continue; const o0 = NB.off[v], o1 = NB.off[v + 1]; let ax = 0, ay = 0, az = 0, n = 0;
+    for (let j = o0; j < o1; j++) { const u = NB.list[j]; if (!act[u]) continue; ax += T5[u * 3]; ay += T5[u * 3 + 1]; az += T5[u * 3 + 2]; n++; }
+    if (!n) continue; const dn = (ax / n - T5[v * 3]) * NR[v * 3] + (ay / n - T5[v * 3 + 1]) * NR[v * 3 + 1] + (az / n - T5[v * 3 + 2]) * NR[v * 3 + 2], mv = Math.min(dn * zone[v], capC - movedC[v]);
+    if (mv > 0) { movedC[v] += mv; for (let c = 0; c < 3; c++) Q[v * 3 + c] += NR[v * 3 + c] * mv; }
+   }
+  }
+ }
+ // below the chest a top spans the back of the waist and the navel like stretched fabric (and covers a waistband underneath)
+ if ((kd === 'top' || kd === 'dress') && fi >= 0) {
+  const yTop = R.crotch + .4 * (R.neckY - R.crotch), yBot = R.crotch, dy = R.H * .008, sl = new Map();
+  for (let v = 0; v < N; v++) { if (!act[v] || KIND[v] !== K.torso) continue; const y = Q[v * 3 + 1]; if (y < yBot || y > yTop) continue; const key = Math.floor(y / dy); if (!sl.has(key)) sl.set(key, []); sl.get(key).push(v); }
+  hullFill(sl.values(), Q, 0, 2, 1);
+ }
+ // a shirt passes smoothly over the nipples instead of tenting on them
+ if (kd === 'top' || kd === 'dress') {
+  const k = st.body.gender > .6 ? 1 : .85, rn = R.H * .045, nip = ['L', 'R'].map(sd => { const j = jointPos(`breast.${sd}____tail`); let best = -1; for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso || Math.abs(POS[v * 3] - j.x) > R.H * .02 || Math.abs(POS[v * 3 + 1] - j.y) > R.H * .02) continue; if (best < 0 || POS[v * 3 + 2] > POS[best * 3 + 2]) best = v; } return best < 0 ? j : new THREE.Vector3().fromArray(POS, best * 3); }), T3 = new Float32Array(N * 3), w = new Float32Array(N);
   for (let v = 0; v < N; v++) { if (!act[v] || KIND[v] !== K.torso) continue; for (const c of nip) { const d = Math.hypot(POS[v * 3] - c.x, POS[v * 3 + 1] - c.y, POS[v * 3 + 2] - c.z); if (d < rn) w[v] = Math.max(w[v], (1 - d / rn) * k); } }
   for (let it = 0; it < 8; it++) {
    T3.set(Q);
@@ -1400,7 +1432,13 @@ function shellMesh(p, sc) {
     if (!n) continue; Q[v * 3] += (ax / n - T3[v * 3]) * w[v]; Q[v * 3 + 1] += (ay / n - T3[v * 3 + 1]) * w[v]; Q[v * 3 + 2] += (az / n - T3[v * 3 + 2]) * w[v];
    }
   }
-  for (let v = 0; v < N; v++) { if (!w[v]) continue; const s0 = (Q[v * 3] - POS[v * 3]) * NR[v * 3] + (Q[v * 3 + 1] - POS[v * 3 + 1]) * NR[v * 3 + 1] + (Q[v * 3 + 2] - POS[v * 3 + 2]) * NR[v * 3 + 2], need = off * .6; if (s0 < need) for (let c = 0; c < 3; c++) Q[v * 3 + c] += NR[v * 3 + c] * (need - s0); }
+  // clearance is measured from a smoothed chest (so the fabric doesn't re-trace the nipple), with a small minimum over the real skin
+  const SP = new Float32Array(POS), S2 = new Float32Array(N * 3), sc0 = clamp(R.H / 1.69, .5, 1.1);
+  for (let it = 0; it < 10; it++) { S2.set(SP); for (let v = 0; v < N; v++) { if (!w[v]) continue; const o0 = NB.off[v], o1 = NB.off[v + 1]; let ax = 0, ay = 0, az = 0, n = 0; for (let j = o0; j < o1; j++) { const u = NB.list[j]; ax += S2[u * 3]; ay += S2[u * 3 + 1]; az += S2[u * 3 + 2]; n++; } if (n) { SP[v * 3] = ax / n; SP[v * 3 + 1] = ay / n; SP[v * 3 + 2] = az / n; } } }
+  for (let v = 0; v < N; v++) { if (!w[v]) continue; let need = 0;
+   const sReal = (Q[v * 3] - POS[v * 3]) * NR[v * 3] + (Q[v * 3 + 1] - POS[v * 3 + 1]) * NR[v * 3 + 1] + (Q[v * 3 + 2] - POS[v * 3 + 2]) * NR[v * 3 + 2];
+   const sSm = (Q[v * 3] - SP[v * 3]) * NR[v * 3] + (Q[v * 3 + 1] - SP[v * 3 + 1]) * NR[v * 3 + 1] + (Q[v * 3 + 2] - SP[v * 3 + 2]) * NR[v * 3 + 2];
+   need = Math.max(.0018 * sc0 - sReal, off * .6 - sSm, 0); if (need > 0) for (let c = 0; c < 3; c++) Q[v * 3 + c] += NR[v * 3 + c] * need; }
  }
  // fill dips (belly button, nipples, ribs): move vertices outward toward their neighbors' average, never inward
  const overBra = (kd === 'top' || kd === 'dress') && st.outfit.some(q => TYPES[q.type].kind === 'bra');
@@ -1663,6 +1701,21 @@ function skinPush(X, n, pin, pad) {
   if (s < pad) { const f = pad - s; X[v * 3] += BN[best * 3] * f; X[v * 3 + 1] += BN[best * 3 + 1] * f; X[v * 3 + 2] += BN[best * 3 + 2] * f; }
  }
 }
+// outer pieces always sit outside inner ones (a T-shirt over a waistband, a jacket over a shirt), measured along the skin normal
+function layerClothes() {
+ const NR = geo.attributes.normal.array, gap = .003 * clamp(R.H / 1.69, .5, 1.1), rank = m => { const p = st.outfit.find(q => q.id === m.userData.piece), T = p && TYPES[p.type]; return T ? T.layer * 2 + (['top', 'dress'].includes(T.kind) ? 1 : 0) : 0; };
+ const shells = garments.filter(m => m.geometry.userData.src).sort((a, b) => rank(a) - rank(b)), reach = new Float32Array(N).fill(-1);
+ for (const m of shells) {
+  const u = m.geometry.userData, A = m.geometry.attributes.position.array, mine = new Float32Array(N).fill(-1); let moved = false;
+  for (let i = 0; i < u.src.length; i++) {
+   const v = u.src[i], d = (A[i * 3] - POS[v * 3]) * NR[v * 3] + (A[i * 3 + 1] - POS[v * 3 + 1]) * NR[v * 3 + 1] + (A[i * 3 + 2] - POS[v * 3 + 2]) * NR[v * 3 + 2];
+   if (reach[v] >= 0 && d < reach[v] + gap) { const f = reach[v] + gap - d; for (let k = 0; k < 3; k++) A[i * 3 + k] += NR[v * 3 + k] * f; moved = true; }
+   mine[v] = Math.max(mine[v], Math.max(d, reach[v] >= 0 ? reach[v] + gap : d));
+  }
+  for (let v = 0; v < N; v++) if (mine[v] > reach[v]) reach[v] = mine[v];
+  if (moved) { u.rest = new Float32Array(A); m.geometry.attributes.position.needsUpdate = true; m.geometry.computeVertexNormals(); }
+ }
+}
 function buildClothes() {
  flexKey = ''; if (POSR) { POS.set(POSR); geo.attributes.position.needsUpdate = true; if (NR0) { geo.attributes.normal.array.set(NR0); geo.attributes.normal.needsUpdate = true; } }
  for (const o of garmentOL) { fig.remove(o); o.material.dispose(); } garmentOL = [];
@@ -1674,6 +1727,7 @@ function buildClothes() {
   if (kind !== 'skirt') shellMesh(p, scoreFor(p));
   if (kind === 'skirt' || kind === 'dress') skirtMesh(p);
  }
+ layerClothes();
  if (POSR) applyFlex(st.pose);
  colorClothes();
 }

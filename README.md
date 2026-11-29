@@ -14,6 +14,9 @@ A posable 3D mannequin for drawing reference. It works on iPhone, iPad and deskt
   - Ink (black outlines with two-tone shading) and Line art (outlines on white) styles for tracing.
   - Up to 4 characters, each with their own body, face, pose and outfit. Tap any part of any figure to pose it, and place each one with the Left/right and Back/front sliders.
 - **Pose from photo:** pick a full-body photo and the figure copies the pose (MediaPipe Pose, runs on your phone; the photo is not uploaded). The photo stays in the corner for comparison.
+- **Face looks:** brow style and color, lip color and strength, eye shadow, eyeliner, blush, and facial hair (stubble, mustache, goatee, full beard) with its own color.
+- **Fingers:** pose each finger at the knuckle and middle joint within real ranges (the tip joint follows, fingers draw together as they close), spread them, and move the thumb across the palm.
+- **Muscles:** biceps, triceps, shoulders, forearms, thighs, hamstrings, calves and glutes bulge when the pose works them; clothes stretch over them.
 - **Cloth:** skirts and dresses hang from the waist and drape over the legs and seat in any pose.
 - **Save PNG:** downloads the current view as an image.
 
