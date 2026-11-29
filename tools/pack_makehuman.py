@@ -132,3 +132,25 @@ json.dump({"format": "pose-ref body v1", "encoding": "base64", "data": base64.b6
           open(os.path.join(OUT, "body-data.json"), "w"), separators=(",", ":"))
 json.dump(meta, open(os.path.join(OUT, "body.json"), "w"), separators=(",", ":"))
 print("verts", N, "tris", len(tris) // 3, "morphs", len(names), "bones", len(order), "bin MB", round(len(blob) / 1e6, 2), "max delta", round(mx, 3))
+
+# ---- adult bust targets (sparse): female, young (adult) only ----
+B = os.path.join(DATA, "targets/breast")
+bnames, bidx, bdel = [], [], []
+for m in ("minmuscle", "averagemuscle", "maxmuscle"):
+    for w in ("minweight", "averageweight", "maxweight"):
+        for c in ("mincup", "averagecup", "maxcup"):
+            for fm in ("minfirmness", "averagefirmness", "maxfirmness"):
+                path = f"{B}/female-young-{m}-{w}-{c}-{fm}.target"
+                if not os.path.exists(path):
+                    continue
+                d = load_target(path)
+                nz = np.nonzero(np.abs(d).sum(1) > 1e-6)[0]
+                bnames.append(f"{m}-{w}-{c}-{fm}")
+                bidx.append(nz.astype(np.uint16))
+                bdel.append(d[nz])
+bmax = max(float(np.abs(x).max()) for x in bdel)
+bscale = bmax / 32000.0
+out = {"license": meta["license"], "scale": bscale, "names": bnames, "targets": [
+    {"idx": base64.b64encode(i.tobytes()).decode(), "d": base64.b64encode(np.round(x / bscale).astype(np.int16).tobytes()).decode()} for i, x in zip(bidx, bdel)]}
+json.dump(out, open(os.path.join(OUT, "breast-data.json"), "w"), separators=(",", ":"))
+print("bust targets", len(bnames), "KB", round(os.path.getsize(os.path.join(OUT, "breast-data.json")) / 1e3))

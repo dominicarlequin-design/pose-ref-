@@ -202,6 +202,10 @@ const BUF = await (async () => {
  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
  return u.buffer;
 });
+const BR = await fetch('data/breast-data.json').then(r => r.json()).then(j => {
+ const dec = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+ return { scale: j.scale, names: j.names, idx: Object.fromEntries(j.names.map((n, i) => [n, [new Uint16Array(dec(j.targets[i].idx)), new Int16Array(dec(j.targets[i].d))]])) };
+}).catch(() => null);
 const LAY = Object.fromEntries(META.layout.map(p => [p.name, p]));
 const view = (n, T) => new T(BUF, LAY[n].offset, LAY[n].bytes / T.BYTES_PER_ELEMENT);
 const BASE = view('base', Float32Array), INDEX = view('index', Uint16Array), MORPH = view('morph', Int16Array);
@@ -243,6 +247,9 @@ const OWN = new Int16Array(META.bones.length).fill(-1);
 ALLJ.forEach((j, ji) => boneList(j).forEach(([b]) => { OWN[b] = ji; }));
 META.bones.forEach((b, i) => { let p = i; while (OWN[i] < 0 && p >= 0) { if (OWN[p] >= 0) OWN[i] = OWN[p]; p = META.bones[p].parent; } if (OWN[i] < 0) OWN[i] = 0; });
 const VJ = new Uint8Array(N); for (let v = 0; v < N; v++) VJ[v] = OWN[SKI[v * 4]];
+// vertex neighbors, for smoothing clothing surfaces
+const NB = (() => { const sets = Array.from({ length: N }, () => new Set()); for (let i = 0; i < INDEX.length; i += 3) { const a = INDEX[i], b = INDEX[i + 1], c = INDEX[i + 2]; sets[a].add(b).add(c); sets[b].add(a).add(c); sets[c].add(a).add(b); }
+ const off = new Uint32Array(N + 1), list = []; sets.forEach((st, v) => { off[v] = list.length; list.push(...st); }); off[N] = list.length; return { off, list: Uint32Array.from(list) }; })();
 const MID = []; for (let v = 0; v < N; v++) if (!EYE[v] && Math.abs(BASE[v * 3]) < .03) MID.push(v);
 const FINGERS = [];
 for (const s of ['L', 'R']) for (let f = 1; f <= 5; f++) for (let k = 1; k <= 3; k++) { const b = BI[`finger${f}-${k}.${s}`]; if (b != null) FINGERS.push([b, s, f, k]); }
@@ -261,7 +268,7 @@ const PRESETS = {
 };
 
 const KEY = 'poseref-v2';
-const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false }, outfit: [], saved: {} };
+const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false }, outfit: [], saved: {} };
 let st = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view }, outfit: s.outfit || [], saved: s.saved || {} }; } catch (e) {}
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }, 300); };
@@ -336,6 +343,15 @@ function macroWeights(b) {
  }
  return out;
 }
+// adult bust shape (MakeHuman breast targets); applies from age 18, scaled by how female the body type is
+function bustWeights(b) {
+ const adult = clamp((b.age - 16) / 2, 0, 1), young = clamp((ageToV(b.age) - .1875) * 3.2, 0, 1), base = (1 - b.gender) * young * adult;
+ if (base < 1e-4 || !BR) return [];
+ const tri = x => x < .5 ? { min:1 - 2 * x, average:2 * x, max:0 } : { min:0, average:2 - 2 * x, max:2 * x - 1 };
+ const mu = tri(b.muscle), wt = tri(b.weight), cup = tri(b.bust ?? .5), fm = tri(b.firm ?? .5), out = [];
+ for (const m in mu) for (const w in wt) for (const c in cup) for (const f in fm) { const x = base * mu[m] * wt[w] * cup[c] * fm[f]; if (x > 1e-4) out.push([`${m}muscle-${w}weight-${c}cup-${f}firmness`, x]); }
+ return out;
+}
 const _v = new THREE.Vector3();
 const jointPos = name => { const l = META.joints[name], p = new THREE.Vector3(); for (const i of l) p.add(_v.fromArray(POS, i * 3)); return p.divideScalar(l.length); };
 
@@ -343,6 +359,7 @@ function shapeBody() {
  const s = META.morphScale, ws = macroWeights(st.body);
  for (let i = 0; i < N * 3; i++) POS[i] = BASE[i];
  for (const [k, w] of ws) { const off = k * N * 3, f = w * s; for (let i = 0; i < N * 3; i++) POS[i] += MORPH[off + i] * f; }
+ for (const [n, w] of bustWeights(st.body)) { const t = BR && BR.idx[n]; if (!t) continue; const [ix, d] = t, f = w * BR.scale; for (let i = 0; i < ix.length; i++) for (let k = 0; k < 3; k++) POS[ix[i] * 3 + k] += d[i * 3 + k] * f; }
  // scale to typical real height for the age (MakeHuman kids run short)
  let lo = 1e9, hi = -1e9; for (let v = 0; v < N; v++) { if (EYE[v]) continue; const y = POS[v * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; }
  const p = clamp((st.body.age - 10) / 6, 0, 1), target = interpH(st.body.age) + .14 * (st.body.gender - .5) * p;
@@ -530,7 +547,7 @@ const ageNote = document.createElement('p'); ageNote.className = 'note';
 const AGES = [['Baby', 1], ['Toddler', 3], ['Kid', 7], ['Teen', 14], ['Adult', 25]];
 const bodyChange = () => { shapeBody(); frame(); save(); };
 const sAge = slider({ label:'Exact age', min:1, max:25, step:.5, value:st.body.age, undo:true, fmt:ageFmt, onChange:frame,
- onInput:v => { st.body.age = v; shapeBody(); syncNote(); syncAgeChips(); } });
+ onInput:v => { st.body.age = v; shapeBody(); syncNote(); syncAgeChips(); syncBust(); } });
 function syncNote() {
  const cm = Math.round(D.H * 100), inch = Math.round(D.H / .0254);
  ageNote.textContent = `${D.heads.toFixed(1)} heads tall · ${Math.floor(inch / 12)}′${inch % 12}″ (${cm} cm)`;
@@ -542,8 +559,12 @@ const sW = slider({ label:'Weight', min:0, max:1, step:.02, value:st.body.weight
 const sM = slider({ label:'Muscle', min:0, max:1, step:.02, value:st.body.muscle, undo:true, onChange:frame, fmt:x => x < .12 ? 'Very low' : x < .35 ? 'Low' : x < .65 ? 'Average' : x < .8 ? 'Toned' : x < .92 ? 'Muscular' : 'Very muscular', onInput:v => { st.body.muscle = v; shapeBody(); } });
 const sG = slider({ label:'Body type', min:0, max:1, step:.02, value:st.body.gender, undo:true, onChange:frame, fmt:band(['Female','Mostly female','Neutral','Mostly male','Male']), onInput:v => { st.body.gender = v; shapeBody(); syncNote(); } });
 const gNote = document.createElement('p'); gNote.className = 'note'; gNote.textContent = 'Body model: MakeHuman (CC0). Figures are smooth, like an art mannequin.';
-$('#buildSl').append(sG, sW, sM, gNote);
-function syncBody() { sAge.set(st.body.age); sW.set(st.body.weight); sM.set(st.body.muscle); sG.set(st.body.gender); syncNote(); syncAgeChips(); }
+const sB = slider({ label:'Bust size', min:0, max:1, step:.02, value:st.body.bust ?? .5, undo:true, onChange:frame, fmt:x => x < .2 ? 'Small' : x < .42 ? 'Below average' : x < .58 ? 'Average' : x < .8 ? 'Full' : 'Very full', onInput:v => { st.body.bust = v; shapeBody(); } });
+const sF = slider({ label:'Bust shape', min:0, max:1, step:.02, value:st.body.firm ?? .5, undo:true, onChange:frame, fmt:x => x < .3 ? 'Soft' : x < .7 ? 'Natural' : 'Firm', onInput:v => { st.body.firm = v; shapeBody(); } });
+const bNote = document.createElement('p'); bNote.className = 'note';
+$('#buildSl').append(sG, sW, sM, sB, sF, bNote, gNote);
+function syncBust() { const on = st.body.age >= 18; for (const w of [sB, sF]) { w.querySelector('input').disabled = !on; w.style.opacity = on ? 1 : .45; } bNote.textContent = on ? 'Bust shows on female and mixed body types.' : 'Bust sliders apply to adult bodies (18+).'; }
+function syncBody() { sB.set(st.body.bust ?? .5); sF.set(st.body.firm ?? .5); syncBust(); sAge.set(st.body.age); sW.set(st.body.weight); sM.set(st.body.muscle); sG.set(st.body.gender); syncNote(); syncAgeChips(); }
 $('#resetBody').onclick = () => { pushUndo(); st.body = structuredClone(DEF.body); bodyChange(); syncBody(); toast('Body reset'); };
 
 // ---------- Pose tab ----------
@@ -675,7 +696,7 @@ const COLORS = [['White', '#F2F0EB'], ['Black', '#232327'], ['Gray', '#8C8C93'],
 const FITS = [['Skin-tight', 'tight', .0025], ['Fitted', 'fitted', .006], ['Regular', 'regular', .012], ['Relaxed', 'relaxed', .02], ['Oversized', 'oversized', .032]];
 const OPT = {
  sleeve: ['Sleeves', [['None', 'none', -1], ['Short', 'short', .3], ['Elbow', 'elbow', .5], ['¾', 'threeq', .72], ['Long', 'long', .985]]],
- topLen: ['Length', [['Crop', 'crop', .62], ['Waist', 'waist', .42], ['Hip', 'hip', .2], ['Tunic', 'tunic', .02]]],
+ topLen: ['Length', [['Crop', 'crop', .5], ['Waist', 'waist', .42], ['Hip', 'hip', .2], ['Tunic', 'tunic', .02]]],
  neck: ['Neckline', [['Crew', 'crew', 0], ['V-neck', 'v', .2], ['Scoop', 'scoop', .12]]],
  legLen: ['Length', [['Short', 'short', .28], ['Knee', 'knee', .5], ['Capri', 'capri', .75], ['Full', 'full', .975]]],
  rise: ['Rise', [['Low', 'low', .2], ['Mid', 'mid', .3], ['High', 'high', .42]]],
@@ -750,10 +771,10 @@ function scoreFor(p) {
    else {
     const hem = T.kind === 'dress' ? .36 : optVal('topLen', o.topLen), front = clamp((z - (R.eyeZ - H * .1)) / (H * .03), 0, 1);
     let neckCut = .975;
-    if (o.neck === 'v') neckCut -= front * optVal('neck', 'v') * Math.max(0, 1 - Math.abs(x) / (H * .075));
-    if (o.neck === 'scoop') neckCut -= front * optVal('neck', 'scoop') * Math.max(0, 1 - (x / (H * .1)) ** 2);
+    if (o.neck === 'v' && !T.tank) neckCut -= front * optVal('neck', 'v') * Math.max(0, 1 - Math.abs(x) / (H * .075));
+    if (o.neck === 'scoop' && !T.tank) neckCut -= front * optVal('neck', 'scoop') * Math.max(0, 1 - (x / (H * .1)) ** 2);
     s = Math.min(TY[v] - hem, neckCut - TY[v]);
-    if (T.tank) s = Math.min(s, Math.max((H * .085 - Math.abs(x)) / (H * .25), .78 - TY[v]));
+    if (T.tank) { const ax = Math.abs(x), strap = Math.min(ax - H * .042, H * .075 - ax) / (H * .2); s = Math.min(s, Math.max(strap, .8 - TY[v])); }
    }
   } else if (kind === 'bottom') {
    s = (k === K.leg || k === K.foot) ? optVal('legLen', o.legLen) - LT[v] : (k === K.arm || k === K.hand) ? -1 : optVal('rise', o.rise) - TY[v];
@@ -793,7 +814,37 @@ function shellMesh(p, sc) {
  const NR = geo.attributes.normal.array, off = fitOff(p), shoe = TYPES[p.type].kind === 'shoes';
  const sole = shoe ? (p.opts.shoeH === 'boot' ? .022 : .016) * clamp(R.H / 1.69, .5, 1) : 0;
  const pos = [], si = [], sw = [], ct = [], vj = [], idx = [], map = new Int32Array(N).fill(-1), emap = new Map();
- const P = (v, k) => POS[v * 3 + k] + NR[v * 3 + k] * off - (k === 1 && shoe && NR[v * 3 + 1] < -.5 ? sole : 0);
+ // fabric drape: spans across the chest and falls from the bust point instead of following the skin
+ const DZ = new Float32Array(N), fi = FITS.findIndex(f => f[1] === p.fit), kd = TYPES[p.type].kind;
+ if ((kd === 'top' || kd === 'dress') && fi > 0) {
+  const amt = [0, .55, .85, 1, 1][fi], fall = [0, 1.1, .7, .45, .25][fi], H = R.H;
+  const aL = jointPos('breast.L____tail'), aR = jointPos('breast.R____tail'), ax = (Math.abs(aL.x) + Math.abs(aR.x)) / 2, ay = (aL.y + aR.y) / 2, az = Math.max(aL.z, aR.z) + NR[0] * 0;
+  for (let v = 0; v < N; v++) {
+   if (sc[v] < -.3 || (KIND[v] !== K.torso && KIND[v] !== K.neck)) continue;
+   const x = Math.abs(POS[v * 3]), y = POS[v * 3 + 1], z = POS[v * 3 + 2] + NR[v * 3 + 2] * off;
+   if (z < az - H * .09) continue;
+   const wx = x <= ax ? 1 : clamp(1 - (x - ax) / (H * .06), 0, 1); if (!wx) continue;
+   const env = az + off - (y >= ay ? (y - ay) * 1.3 : (ay - y) * fall);
+   if (env > z) DZ[v] = Math.min((env - z) * amt * wx, H * .08);
+  }
+ }
+ const Q = new Float32Array(N * 3), act = new Uint8Array(N);
+ for (let v = 0; v < N; v++) { if (sc[v] < -.5) continue; act[v] = 1; for (let k = 0; k < 3; k++) Q[v * 3 + k] = POS[v * 3 + k] + NR[v * 3 + k] * off - (k === 1 && shoe && NR[v * 3 + 1] < -.5 ? sole : 0) + (k === 2 ? DZ[v] : 0); }
+ // fill dips (belly button, nipples, ribs): move vertices outward toward their neighbors' average, never inward
+ const iters = kd === 'shoes' ? 2 : [6, 7, 9, 11, 13][Math.max(0, fi)], T2 = new Float32Array(N * 3);
+ for (let it = 0; it < iters; it++) {
+  T2.set(Q);
+  for (let v = 0; v < N; v++) {
+   if (!act[v] || KIND[v] === K.hand || KIND[v] === K.head) continue;
+   const o0 = NB.off[v], o1 = NB.off[v + 1]; if (o1 === o0) continue;
+   let ax = 0, ay = 0, az = 0, n = 0;
+   for (let j = o0; j < o1; j++) { const u = NB.list[j]; if (!act[u]) continue; ax += T2[u * 3]; ay += T2[u * 3 + 1]; az += T2[u * 3 + 2]; n++; }
+   if (!n) continue;
+   const dx = ax / n - T2[v * 3], dy = ay / n - T2[v * 3 + 1], dz = az / n - T2[v * 3 + 2], dn = dx * NR[v * 3] + dy * NR[v * 3 + 1] + dz * NR[v * 3 + 2];
+   if (dn > 0) { Q[v * 3] += NR[v * 3] * dn; Q[v * 3 + 1] += NR[v * 3 + 1] * dn; Q[v * 3 + 2] += NR[v * 3 + 2] * dn; }
+  }
+ }
+ const P = (v, k) => Q[v * 3 + k];
  const push = (v, x, y, z, c) => { pos.push(x, y, z); for (let k = 0; k < 4; k++) { si.push(SKI[v * 4 + k]); sw.push(SKW[v * 4 + k] / 255); } ct.push(c); vj.push(VJ[v]); return pos.length / 3 - 1; };
  const V = v => map[v] >= 0 ? map[v] : (map[v] = push(v, P(v, 0), P(v, 1), P(v, 2), CONT[v]));
  const E = (a, b) => { // point where the cut line crosses edge a-b
