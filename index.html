@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pose Ref">
-<meta name="theme-color" content="#F6F5F1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16171B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0D0D11">
+<meta name="color-scheme" content="dark">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.json">
@@ -15,32 +15,33 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: calm studio tool; quiet chrome so the figure is the subject
-   IDEA: the wooden artist's mannequin on a drawing desk
-   PICTURE: the posable figure itself, filling the stage
-   COLOUR and TYPE: paper white, graphite ink, one red-pencil accent; Archivo
+/* VOICE: professional creative tool; dark studio chrome so the figure is the subject
+   IDEA: a lit mannequin in a dark studio
+   COLOUR and TYPE: charcoal and near-black (60), raised graphite panels (30), one electric-violet accent (10); Archivo
    LAYOUT: stage on top, thumb-reach control sheet below; side panel on iPad */
-:root{--bg:#F6F5F1;--panel:#FFFFFF;--ink:#1C1D22;--muted:#5E6068;--line:#E3E1DA;--chip:#EFEDE7;
- --accent:#C8322A;--on-accent:#FFFFFF;--stage:#ECEAE3;--skin:#CDB8A6;--eye:#EEEBE5;--grid:#C9C6BC}
-@media (prefers-color-scheme:dark){:root{--bg:#16171B;--panel:#202227;--ink:#ECEBE6;--muted:#A3A5AD;--line:#34363D;--chip:#2A2C32;
- --accent:#FF7A6B;--on-accent:#16171B;--stage:#1B1C21;--skin:#BCA693;--eye:#E4E1DB;--grid:#3A3C43}}
+:root{--bg:#0D0D11;--panel:#15151B;--raise:#1C1C24;--ink:#EEEDF4;--muted:#A6A4B5;--line:#2A2A35;--chip:#1E1E27;
+ --accent:#A78BFA;--accent-strong:#7C3AED;--accent-soft:rgba(139,92,246,.18);--on-accent:#FFFFFF;--stage:#111117;--skin:#BCA693;--eye:#E4E1DB;--grid:#2E2E3A;
+ color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
 body{overflow:hidden}
 #app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-top:env(safe-area-inset-top)}
 .bar{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left))}
-.bar h1{font-size:20px;font-weight:700;margin:0;flex:1;letter-spacing:-.01em}
+.bar h1{font-size:19px;font-weight:700;margin:0;flex:1;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+.bar h1::before{content:"";width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,var(--accent),var(--accent-strong));box-shadow:0 0 12px rgba(139,92,246,.6)}
 button{font:inherit;color:inherit;cursor:pointer}
+button{transition:background-color .15s,border-color .15s,color .15s,transform .1s}
 button:active{transform:scale(.97)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;padding:0}
+.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--raise);display:grid;place-items:center;padding:0}
 .icon:disabled{opacity:.35}
-.primary{height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent);font-weight:700;white-space:nowrap}
-.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:500}
+.primary{height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--accent-strong);color:var(--on-accent);font-weight:700;white-space:nowrap;box-shadow:0 4px 16px rgba(124,58,237,.35)}
+.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--raise);font-weight:500}
 .link{min-height:44px;border:0;background:none;color:var(--muted);text-decoration:underline;padding:0 4px}
-#stage{position:relative;background:var(--stage);overflow:hidden}
+#stage{position:relative;background:radial-gradient(120% 80% at 50% 35%,#1C1B26 0%,var(--stage) 60%,#0B0B0F 100%);overflow:hidden}
+#stage.paper{background:radial-gradient(120% 80% at 50% 35%,#FBFAF6 0%,#EFECE4 100%)}
 #c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
-.pill{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 2px 10px #0002}
+.pill{position:absolute;background:rgba(28,28,36,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 4px 18px #0006}
 #comp{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #tag{left:12px;top:12px;font-weight:600;display:none}
 #ref{position:absolute;right:12px;top:12px;width:30%;max-width:180px;border-radius:12px;overflow:hidden;border:1px solid var(--line);box-shadow:0 2px 10px #0003;background:var(--panel)}
@@ -53,49 +54,54 @@ button:active{transform:scale(.97)}
 #hint{left:50%;bottom:12px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);text-align:center;color:var(--muted);transition:opacity .4s}
 #toast{left:50%;top:12px;transform:translate(-50%,-8px);opacity:0;transition:.25s;font-weight:600;pointer-events:none}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#panel{background:var(--panel);border-top:1px solid var(--line);max-height:46dvh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+#panel{background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px #0008;max-height:46dvh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
 .seg{position:sticky;top:0;z-index:2;background:var(--panel);padding:10px 0 6px}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:var(--chip);border-radius:12px;padding:4px}
 .tabs button{height:44px;font-size:15px;padding:0;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted)}
-.tabs button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0002}
+.tabs button[aria-selected=true]{background:var(--raise);color:var(--ink);box-shadow:inset 0 -2px 0 var(--accent),0 1px 6px #0006}
 .pane[hidden]{display:none}
 .group{padding:12px 0;border-bottom:1px solid var(--line)}
 .group:last-child{border-bottom:0}
-.group h2{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
+.group h2{font-size:12px;font-weight:700;color:var(--muted);margin:0 0 10px;text-transform:uppercase;letter-spacing:.08em}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0}
 .chips::-webkit-scrollbar{display:none}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
 .chip{flex:none;min-height:44px;min-width:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-weight:500;font-size:15px}
-.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--accent-soft);color:var(--ink);border-color:var(--accent)}
 .sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;margin:6px 0}
 .sl label{font-size:15px;font-weight:500;align-self:end}
 .sl output{color:var(--muted);font-variant-numeric:tabular-nums;font-size:15px;align-self:end;white-space:nowrap}
 .sl input{grid-column:1/-1}
 .note{font-size:13px;color:var(--muted);margin:2px 0 0}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0}
-input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--accent-strong) var(--p,0%),var(--line) var(--p,0%))}
 input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--panel);border:3px solid var(--ink);margin-top:-11px;box-shadow:0 1px 4px #0003}
-input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--panel);border:3px solid var(--ink)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent-strong)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#F4F2FF;border:0;margin-top:-10px;box-shadow:0 0 0 4px rgba(139,92,246,.35),0 2px 8px #0008}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#F4F2FF;border:0;box-shadow:0 0 0 4px rgba(139,92,246,.35)}
 .sw{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-size:15px;font-weight:500}
 .sw input{-webkit-appearance:none;appearance:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;transition:.2s;margin:0;flex:none}
 .sw input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:.2s}
-.sw input:checked{background:var(--ink)}
-.sw input:checked::after{left:23px;background:var(--bg)}
+.sw input:checked{background:var(--accent-strong)}
+.sw input:checked::after{left:23px;background:#fff}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 [hidden]{display:none!important}
+dialog#exportSheet{border:1px solid var(--line);border-radius:20px 20px 0 0;background:var(--panel);color:var(--ink);padding:16px 16px calc(16px + env(safe-area-inset-bottom));width:100%;max-width:520px;margin:auto auto 0;box-shadow:0 -10px 40px #000a}
+dialog#exportSheet::backdrop{background:rgba(5,5,8,.6);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
+.exRow{justify-content:flex-end;margin-top:14px}.exRow .btn,.exRow .primary{min-width:110px}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-2px;box-shadow:inset 0 0 0 1px #0003}
 .swatches{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 6px}
 .swatch{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);padding:0;position:relative;cursor:pointer}
-.swatch[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.swatch[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:2px}
 .swatch.custom{background:conic-gradient(#e5484d,#e5be45,#2f6b4a,#46648e,#b9a7e0,#e5484d);display:grid;place-items:center;overflow:hidden}
 .swatch.custom input{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .save{display:flex;gap:8px;margin-top:10px}
-.save input{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 12px}
+.save input{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--raise);color:var(--ink);font:inherit;font-size:16px;padding:0 12px}
 .fg{border-bottom:1px solid var(--line)}
 .fg summary{min-height:52px;display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:16px;cursor:pointer;list-style:none}
 .fg summary::-webkit-details-marker{display:none}
-.fg summary::after{content:"+";font-size:22px;color:var(--muted)}
+.fg summary::after{content:"+";font-size:22px;color:var(--accent)}
 .fg[open] summary::after{content:"–"}
 .fg summary small{font-weight:500;color:var(--muted);font-size:13px;margin-left:auto;margin-right:12px}
 .empty{color:var(--muted);font-size:15px;margin:8px 0}
@@ -113,7 +119,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
  <header class="bar">
   <h1>Pose Ref</h1>
   <button id="undo" class="icon" aria-label="Undo" disabled><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
-  <button id="snap" class="primary">Save PNG</button>
+  <button id="snap" class="primary">Export</button>
  </header>
  <div id="stage">
   <canvas id="c" aria-label="Posable figure. Drag to orbit, pinch to zoom, tap a body part to select it."></canvas>
@@ -147,6 +153,9 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
     <p class="note" id="castNote"></p>
     <div class="row" id="castRow"><button class="link" id="castRemove">Remove this character</button></div>
    </div>
+   <div class="group"><h2>Scenes</h2><div class="chips" id="scenes"></div><p class="empty" id="scenesEmpty">Save every character, pose, outfit and the camera as a scene.</p>
+    <div class="save"><input id="sceneName" maxlength="24" placeholder="Name this scene" aria-label="Scene name"><button class="btn" id="sceneSave">Save</button></div>
+    <div class="row" id="sceneDelRow" hidden><button class="link" id="sceneDel"></button></div></div>
   </div>
 
   <div class="pane" id="p-face" hidden>
@@ -164,6 +173,9 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   <div class="pane" id="p-pose" hidden>
    <div id="partFirst"></div>
    <div class="group" id="presetGroup"><h2>Start from a pose</h2><div id="presets"></div></div>
+   <div class="group"><h2>My poses</h2><div class="chips" id="myPoses"></div><p class="empty" id="myPosesEmpty">No saved poses yet. Pose the figure, then save it here.</p>
+    <div class="save"><input id="poseName" maxlength="24" placeholder="Name this pose" aria-label="Pose name"><button class="btn" id="poseSave">Save</button></div>
+    <div class="row" id="poseDelRow" hidden><button class="link" id="poseDel"></button></div></div>
    <div class="group"><h2>Copy a photo</h2><button class="btn" id="photoBtn">Pose from photo</button><input type="file" id="photoIn" accept="image/*" hidden><p class="note">Pick a photo of one person with their whole body in view. The photo never leaves your phone.</p></div>
    <div class="group" id="partGroup"><h2>Body part</h2>
     <div class="chips" id="groups"></div>
@@ -172,7 +184,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
    <div class="group" id="jointBox"></div>
    <div class="group">
     <label class="sw"><span>Keep feet on the floor</span><input type="checkbox" role="switch" id="lock"></label>
-    <div class="row"><button class="link" id="resetPose">Reset whole pose</button></div>
+    <div class="row"><button class="btn" id="mirrorPose">Mirror whole pose</button><button class="link" id="resetPose">Reset whole pose</button></div>
    </div>
   </div>
 
@@ -221,6 +233,11 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
  </section>
 </div>
 
+<script>
+addEventListener('unhandledrejection', () => failLoad()); addEventListener('error', () => failLoad());
+function failLoad() { if (window.__ready) return; const p = document.getElementById('loading'); if (!p || p.dataset.failed) return; p.dataset.failed = 1;
+ p.innerHTML = 'Couldn’t load the figure. Check your connection. <button class="btn" style="margin-left:8px;min-height:36px" onclick="location.reload()">Retry</button>'; }
+</script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -459,7 +476,10 @@ function outlineMat() {
  m.onBeforeCompile = sh => { sh.uniforms.uOW = OL.uOW; sh.vertexShader = 'uniform float uOW;\n' + sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_SKINNING\n transformed += normalize(objectNormal) * uOW;\n#else\n transformed += normalize(normal) * uOW;\n#endif'); };
  m.customProgramCacheKey = () => 'outline'; return m;
 }
-const inked = () => st.view.style === 'ink' || st.view.style === 'line';
+const inked = () => ['ink', 'line', 'manga'].includes(st.view.style);
+// manga: screentone dots in the shadows, fixed to the screen like printed tone
+const TONE = { value: 1 };
+function tone(m) { const prev = m.onBeforeCompile; m.onBeforeCompile = (sh, rr) => { if (prev) prev(sh, rr); sh.uniforms.uToneS = TONE; sh.fragmentShader = 'uniform float uToneS;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n{ float l = dot(gl_FragColor.rgb, vec3(.3,.59,.11)); vec2 c = mod(gl_FragCoord.xy, 7.0 * uToneS) - 3.5 * uToneS; float rad = 3.6 * uToneS * sqrt(clamp(1.0 - l * 1.55, 0.0, 1.0)); float dotm = 1.0 - smoothstep(rad - .7 * uToneS, rad + .7 * uToneS, length(c)); gl_FragColor.rgb = mix(vec3(1.0), vec3(.08), max(dotm, step(l, .12))); }'); }; const k = m.customProgramCacheKey; m.customProgramCacheKey = () => (k ? k.call(m) : '') + 'tone'; return m; }
 const inkMap = new THREE.DataTexture(new Uint8Array([120, 255]), 2, 1, THREE.RedFormat); inkMap.minFilter = inkMap.magFilter = THREE.NearestFilter; inkMap.needsUpdate = true;
 const CU = { uSpacing:{ value:.035 }, uContour:{ value:0 } };
 // ---------- hair: each brow and beard hair is a short curved stroke rooted in the skin, angled the way real hair grows ----------
@@ -554,11 +574,14 @@ function makeMat() {
   : s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap })
   : s === 'ink' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:inkMap })
   : s === 'line' ? new THREE.MeshBasicMaterial({ vertexColors:true })
+  : s === 'manga' ? new THREE.MeshLambertMaterial({ vertexColors:true })
   : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.62, metalness:0 });
  if (s !== 'silhouette' && s !== 'line') patchMat(mat);
  if (s !== 'silhouette') browMat(mat);
+ if (s === 'manga') tone(mat);
  if (bodyOL) bodyOL.visible = inked();
  if (mesh) mesh.material = mat;
+ $('#stage').classList.toggle('paper', inked()); // ink styles are drawn on paper, so black lines show
 }
 const bones = META.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.rotation.order = 'XZY'; return o; });
 META.bones.forEach((b, i) => { if (b.parent >= 0) bones[b.parent].add(bones[i]); });
@@ -702,7 +725,7 @@ function beardMask(x, y, kind) {
 }
 function colorize() {
  const silo = st.view.style === 'silhouette';
- const lineArt = st.view.style === 'line';
+ const lineArt = st.view.style === 'line' || st.view.style === 'manga';
  const skin = new THREE.Color(lineArt ? '#FFFFFF' : silo ? css('--ink') : (st.skin || css('--skin'))), eye = new THREE.Color(silo ? css('--ink') : css('--eye')), iris = new THREE.Color(silo ? css('--ink') : lineArt ? '#FFFFFF' : st.eye), pupil = new THREE.Color(silo ? css('--ink') : lineArt ? '#FFFFFF' : '#151417'), hi = new THREE.Color(css('--accent'));
  const sj = sel ? ALLJ.indexOf(sel) : -1;
  const lk = st.look || DEF.look, paint = !silo && !lineArt, tmp = new THREE.Color();
@@ -923,7 +946,7 @@ function buildGuide() {
  for (const [name, y] of D.marks) { const sp = textSprite(`${name} ${((H - y) / h).toFixed(1)}`, acc, 16, 'left'); sp.position.set(w + .02, y, 0); guide.add(sp); }
 }
 let raf = 0;
-function renderNow() { const rr = rad(st.view.roll || 0); if (rr) camera.rotateZ(rr); OL.uOW.value = camera.position.distanceTo(controls.target) * .0016 * Math.tan(rad(camera.fov / 2)) / Math.tan(rad(15)); renderer.render(scene, camera); if (rr) camera.rotateZ(-rr); }
+function renderNow() { TONE.value = renderer.getPixelRatio() / 2; const rr = rad(st.view.roll || 0); if (rr) camera.rotateZ(rr); OL.uOW.value = camera.position.distanceTo(controls.target) * .0016 * Math.tan(rad(camera.fov / 2)) / Math.tan(rad(15)); renderer.render(scene, camera); if (rr) camera.rotateZ(-rr); }
 function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sizeLabels(); guide.rotation.y = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); renderNow(); }); }
 const stage = $('#stage');
 new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }).observe(stage);
@@ -971,7 +994,7 @@ function slider(o) {
  w.innerHTML = `<label for="${id}"></label><output></output><input id="${id}" type="range">`;
  const [lab, out, inp] = w.children; lab.textContent = o.label;
  Object.assign(inp, { min:o.min, max:o.max, step:o.step || 1 }); inp.value = o.value;
- let pending = null; const show = () => { out.textContent = o.fmt(+inp.value); };
+ let pending = null; const show = () => { out.textContent = o.fmt(+inp.value); inp.style.setProperty('--p', ((+inp.value - o.min) / ((o.max - o.min) || 1) * 100) + '%'); };
  inp.addEventListener('input', () => { if (o.undo && !pending) pending = snapState(); o.onInput(+inp.value); show(); });
  inp.addEventListener('change', () => { if (pending) { pushUndo(pending); pending = null; } if (o.onChange) o.onChange(); save(); });
  show(); w.set = v => { inp.value = v; show(); };
@@ -1044,7 +1067,7 @@ function renderPoseUI() {
  { const pg = $('#partGroup'), jb = $('#jointBox'), lockG = $('#lock').closest('.group');
    if (sel) { if (pg.parentNode !== $('#partFirst')) { $('#partFirst').append(jb, pg); $('#panel').scrollTop = 0; } }
    else if (pg.parentNode === $('#partFirst')) { lockG.before(pg, jb); } }
- { const box = $('#presets'); box.innerHTML = ''; for (const [label, keys] of POSE_ROWS) { const n = document.createElement('p'); n.className = 'note'; n.textContent = label; const row = document.createElement('div'); row.className = 'chips'; box.append(n, row); chips(row, keys.map(k => [k, k]), () => false, k => setPose(PRESETS[k], k)); } }
+ { const box = $('#presets'); box.innerHTML = ''; for (const [label, keys] of POSE_ROWS) { const n = document.createElement('p'); n.className = 'note'; n.textContent = label; const row = document.createElement('div'); row.className = 'chips'; box.append(n, row); chips(row, keys.map(k => [k, k]), () => false, k => animatePose(PRESETS[k], k)); } }
  chips($('#groups'), GROUPS.map((g, i) => [g[0], i]), i => i === curGroup, i => { curGroup = i; select(GROUPS[i][1][0]); });
  chips($('#parts'), GROUPS[curGroup][1].map(n => [sideOf(n) ? NAMES[typeOf(n)][0].toUpperCase() + NAMES[typeOf(n)].slice(1) : NAMES[n], n]), n => n === sel, n => select(n));
  const box = $('#jointBox'); box.innerHTML = '';
@@ -1086,7 +1109,7 @@ function orbitTo(azDeg, elDeg) {
 chips($('#angles'), [['Front', 0], ['¾ view', 40], ['Side', 90], ['Back', 180]], () => false, a => orbitTo(a, null));
 chips($('#heights'), [['Low angle', -6], ['Eye level', 6], ['High angle', 40]], () => false, e => orbitTo(null, e));
 const turnS = slider({ label:'Turn', min:-180, max:180, value:st.view.turn, fmt:x => Math.round(x) + '°', onInput:x => { st.view.turn = x; applyPose(); } }); $('#turnSl').append(turnS);
-function syncStyles() { chips($('#styles'), [['Shaded', 'shaded'], ['Toon', 'toon'], ['Ink', 'ink'], ['Line art', 'line'], ['Silhouette', 'silhouette']], s => s === st.view.style, s => { st.view.style = s; makeMat(); buildClothes(); colorize(); applyPose(); bakeOthers(); syncStyles(); save(); }); }
+function syncStyles() { chips($('#styles'), [['Shaded', 'shaded'], ['Toon', 'toon'], ['Ink', 'ink'], ['Line art', 'line'], ['Manga', 'manga'], ['Silhouette', 'silhouette']], s => s === st.view.style, s => { st.view.style = s; makeMat(); buildClothes(); colorize(); applyPose(); bakeOthers(); syncStyles(); save(); }); }
 syncStyles();
 $('#lightSl').append(
  slider({ label:'Direction', min:-180, max:180, value:st.view.lightAz, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightAz = x; applyLight(); } }),
@@ -1327,6 +1350,7 @@ function garmentMat(p) {
  if (s === 'silhouette') return new THREE.MeshBasicMaterial({ vertexColors:true, side });
  const c = new THREE.Color(p.color), lum = c.r * .3 + c.g * .59 + c.b * .11;
  if (s === 'line') return new THREE.MeshBasicMaterial({ vertexColors:true, side });
+ if (s === 'manga') return tone(new THREE.MeshLambertMaterial({ vertexColors:true, side }));
  const m = s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap, side }) : s === 'ink' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:inkMap, side }) : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.85, metalness:0, side });
  return patchMat(m, optVal('pattern', p.pattern), new THREE.Color(lum > .45 ? '#26262B' : '#F2F0EB'));
 }
@@ -1838,7 +1862,7 @@ function colorClothes() {
  const silo = st.view.style === 'silhouette', ink = new THREE.Color(css('--ink')), hi = new THREE.Color(css('--accent')), sj = sel ? ALLJ.indexOf(sel) : -1;
  for (const m of garments) {
   const p = st.outfit.find(q => q.id === m.userData.piece); if (!p) continue;
-  const base = silo ? ink : st.view.style === 'line' ? new THREE.Color('#FFFFFF') : new THREE.Color(p.color), C = m.geometry.attributes.color.array, n = C.length / 3, vj = m.geometry.userData.vj;
+  const pc = new THREE.Color(p.color), base = silo ? ink : st.view.style === 'line' ? new THREE.Color('#FFFFFF') : st.view.style === 'manga' ? new THREE.Color().setScalar(.62 + .38 * (pc.r * .3 + pc.g * .59 + pc.b * .11)) : pc, C = m.geometry.attributes.color.array, n = C.length / 3, vj = m.geometry.userData.vj;
   for (let v = 0; v < n; v++) (vj && vj[v] === sj ? hi : base).toArray(C, v * 3);
   m.geometry.attributes.color.needsUpdate = true;
  }
@@ -1989,19 +2013,6 @@ $('#faceRandom').onclick = () => {
 // ---------- snapshot ----------
 let dl = null;
 if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(x => { dl = x; }).catch(() => {});
-$('#snap').onclick = () => {
- const keep = sel; sel = null; colorize(); renderNow();
- canvas.toBlob(async b => {
-  const cropToFrame = () => new Promise(res => { const R = frameRect(), k = canvas.width / stage.clientWidth, c2 = document.createElement('canvas');
-   c2.width = Math.round(R.w * k); c2.height = Math.round(R.h * k); c2.getContext('2d').drawImage(canvas, R.x * k, R.y * k, R.w * k, R.h * k, 0, 0, c2.width, c2.height); c2.toBlob(res, 'image/png'); });
-  sel = keep; colorize();
-  const name = `pose-ref-${Date.now()}.png`;
-  if (st.view.frame !== 'full') b = await cropToFrame();
-  if (dl) { try { await dl.save({ filename:name, data:b }); toast('Image saved'); } catch (e) { toast(e && e.code === 'declined' ? 'Not saved' : 'Could not save here'); } return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Image saved');
- }, 'image/png');
-};
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { makeGrid(); buildGuide(); colorize(); });
 
 // ---------- characters: the selected one is live, the others are baked into still meshes ----------
@@ -2166,8 +2177,104 @@ $('#photoIn').onchange = async e => {
  finally { btn.disabled = false; btn.textContent = 'Pose from photo'; }
 };
 
+// ---------- pose and scene libraries (kept on this device) ----------
+const LIBKEY = KEY + '-lib';
+let LIB = { poses:{}, scenes:{} }; try { const l = JSON.parse(localStorage.getItem(LIBKEY)); if (l) LIB = { poses:l.poses || {}, scenes:l.scenes || {} }; } catch (e) {}
+const saveLib = () => { try { localStorage.setItem(LIBKEY, JSON.stringify(LIB)); return true; } catch (e) { toast('Storage is full. Delete a pose or scene.'); return false; } };
+let curMyPose = null, curScene = null;
+function syncLibUI() {
+ const pn = Object.keys(LIB.poses), sn = Object.keys(LIB.scenes);
+ chips($('#myPoses'), pn.map(n => [n, n]), n => n === curMyPose, n => { curMyPose = n; animatePose(LIB.poses[n], n); syncLibUI(); });
+ $('#myPosesEmpty').hidden = pn.length > 0; $('#poseDelRow').hidden = !curMyPose || !LIB.poses[curMyPose]; $('#poseDel').textContent = `Delete “${curMyPose}”`;
+ chips($('#scenes'), sn.map(n => [n, n]), n => n === curScene, n => { curScene = n; loadScene(LIB.scenes[n], n); syncLibUI(); });
+ $('#scenesEmpty').hidden = sn.length > 0; $('#sceneDelRow').hidden = !curScene || !LIB.scenes[curScene]; $('#sceneDel').textContent = `Delete “${curScene}”`;
+}
+const cleanName = (v, list, fallback) => { let n = (v || '').trim().slice(0, 24) || fallback; return n; };
+$('#poseSave').onclick = () => { const n = cleanName($('#poseName').value, LIB.poses, 'Pose ' + (Object.keys(LIB.poses).length + 1)); LIB.poses[n] = structuredClone(st.pose); if (saveLib()) { curMyPose = n; $('#poseName').value = ''; syncLibUI(); toast(`Saved “${n}”`); } };
+$('#poseDel').onclick = () => { if (!curMyPose) return; delete LIB.poses[curMyPose]; saveLib(); toast(`Deleted “${curMyPose}”`); curMyPose = null; syncLibUI(); };
+$('#sceneSave').onclick = () => {
+ const n = cleanName($('#sceneName').value, LIB.scenes, 'Scene ' + (Object.keys(LIB.scenes).length + 1)); storeActive();
+ const V = st.view; LIB.scenes[n] = { cast: structuredClone(st.cast), active: st.active, view: { style:V.style, lens:V.lens, frame:V.frame, comp:V.comp, roll:V.roll || 0, lightAz:V.lightAz, lightEl:V.lightEl, grid:V.grid, guide:V.guide }, cam: { p: camera.position.toArray(), t: controls.target.toArray() } };
+ if (saveLib()) { curScene = n; $('#sceneName').value = ''; syncLibUI(); toast(`Saved “${n}”`); }
+};
+$('#sceneDel').onclick = () => { if (!curScene) return; delete LIB.scenes[curScene]; saveLib(); toast(`Deleted “${curScene}”`); curScene = null; syncLibUI(); };
+function loadScene(sc, name) {
+ st.cast = structuredClone(sc.cast); st.active = Math.min(sc.active | 0, st.cast.length - 1); Object.assign(st.view, sc.view);
+ loadChar(st.active); makeMat(); shapeBody(); applyLight(); camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix();
+ afterCastChange(`Loaded “${name}”`);
+ if (sc.cam) { camera.position.fromArray(sc.cam.p); controls.target.fromArray(sc.cam.t); controls.update(); }
+ syncStyles(); syncComp(); grid.visible = st.view.grid; guide.visible = st.view.guide; render();
+}
+// whole-body mirror: left and right swap, and every twist and tilt of the head and torso flips
+function mirrorPose(P) {
+ const out = {}, sw = k => k.replace(/[LR]$/, m => m === 'L' ? 'R' : 'L');
+ for (const k in P) {
+  const v = P[k];
+  if (/^(hand|fing)[LR]$/.test(k) || (ALLJ.includes(k) && sideOf(k))) out[sw(k)] = structuredClone(v);
+  else if (ALLJ.includes(k)) { const a = [...v]; a[1] = -(a[1] || 0); a[2] = -(a[2] || 0); out[k] = a; }
+  else out[k] = structuredClone(v);
+ }
+ return out;
+}
+$('#mirrorPose').onclick = () => animatePose(mirrorPose(st.pose), 'Pose mirrored');
+// pose changes ease into place instead of jumping (skipped when the phone asks for reduced motion)
+let poseAnim = 0;
+function animatePose(target, msg) {
+ cancelAnimationFrame(poseAnim);
+ const from = structuredClone(st.pose), keys = new Set([...Object.keys(from), ...Object.keys(target)].filter(k => ALLJ.includes(k)));
+ if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setPose(target, msg); return; }
+ const lerp = (a, b, t) => { const o = []; for (let i = 0; i < 4; i++) o[i] = ((a && a[i]) || 0) + (((b && b[i]) || 0) - ((a && a[i]) || 0)) * t; return o; };
+ const lerpF = (a, b, t) => { if (!a || !b) return t < .5 ? a : b; const o = {}; for (const f in b) o[f] = b[f].map((x, i) => (a[f] ? a[f][i] : 0) + (x - (a[f] ? a[f][i] : 0)) * t); return o; };
+ const F0 = { L: fingerVals(from, 'L'), R: fingerVals(from, 'R') }, F1 = { L: fingerVals(target, 'L'), R: fingerVals(target, 'R') };
+ const t0 = performance.now(), dur = 380;
+ const step = now => {
+  const u = clamp((now - t0) / dur, 0, 1), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, P = {};
+  for (const k of keys) P[k] = lerp(from[k], target[k], e);
+  P.fingL = lerpF(F0.L, F1.L, e); P.fingR = lerpF(F0.R, F1.R, e);
+  st.pose = P; applyPose();
+  if (u < 1) poseAnim = requestAnimationFrame(step); else { st.pose = from; setPose(target, msg); }
+ };
+ poseAnim = requestAnimationFrame(step);
+}
+// ---------- export: size, background, clean view ----------
+let exSize = 2048, exBg = 'stage';
+function syncExport() {
+ chips($('#exSize'), [['Screen', 0], ['2048 px', 2048], ['4096 px', 4096]], v => v === exSize, v => { exSize = v; syncExport(); });
+ chips($('#exBg'), [['Studio', 'stage'], ['Transparent', 'none'], ['White', 'white']], v => v === exBg, v => { exBg = v; syncExport(); });
+ const R = st.view.frame === 'full' ? { w: stage.clientWidth, h: stage.clientHeight } : frameRect(), k = exSize ? exSize / Math.max(R.w, R.h) : renderer.getPixelRatio();
+ $('#exInfo').textContent = `${Math.round(R.w * k)} × ${Math.round(R.h * k)} px PNG${exBg === 'none' ? ', transparent: drops straight onto a Procreate layer' : ''}`;
+}
+$('#snap').onclick = () => { syncExport(); $('#exportSheet').showModal(); };
+$('#exportSheet').addEventListener('close', () => { if ($('#exportSheet').returnValue === 'go') exportPNG(); });
+async function exportPNG() {
+ const keepSel = sel, keepPR = renderer.getPixelRatio(), clean = $('#exClean').checked, keepG = guide.visible, keepGrid = grid.visible, w = stage.clientWidth, h = stage.clientHeight;
+ const R = st.view.frame === 'full' ? { x:0, y:0, w, h } : frameRect(), gl = renderer.getContext();
+ const maxPx = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE), 8192);
+ let pr = exSize ? exSize / Math.max(R.w, R.h) : keepPR; pr = Math.min(pr, maxPx / Math.max(w, h));
+ sel = null; colorize(); if (clean) { guide.visible = false; grid.visible = false; }
+ renderer.setPixelRatio(pr); renderer.setSize(w, h, false); sizeLabels(); renderNow();
+ const c2 = document.createElement('canvas'), k = canvas.width / w; c2.width = Math.round(R.w * k); c2.height = Math.round(R.h * k);
+ const g = c2.getContext('2d');
+ if (exBg === 'white') { g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c2.width, c2.height); }
+else if (exBg === 'stage' && inked()) { g.fillStyle = '#F4F2EC'; g.fillRect(0, 0, c2.width, c2.height); }
+ else if (exBg === 'stage') { const gr = g.createRadialGradient(c2.width / 2, c2.height * .35, 0, c2.width / 2, c2.height * .35, Math.max(c2.width, c2.height) * .8); gr.addColorStop(0, '#1C1B26'); gr.addColorStop(.6, '#111117'); gr.addColorStop(1, '#0B0B0F'); g.fillStyle = gr; g.fillRect(0, 0, c2.width, c2.height); }
+ g.drawImage(canvas, R.x * k, R.y * k, R.w * k, R.h * k, 0, 0, c2.width, c2.height);
+ renderer.setPixelRatio(keepPR); renderer.setSize(w, h, false); guide.visible = keepG; grid.visible = keepGrid; sel = keepSel; colorize(); render();
+ const b = await new Promise(res => c2.toBlob(res, 'image/png'));
+ if (!b) { toast('That size is too large for this device'); return; }
+ const name = `pose-ref-${c2.width}x${c2.height}-${Date.now()}.png`;
+ if (dl) { try { await dl.save({ filename:name, data:b }); toast('Image saved'); } catch (e) { toast(e && e.code === 'declined' ? 'Not saved' : 'Could not save here'); } return; }
+ const file = new File([b], name, { type:'image/png' });
+ if (navigator.canShare && navigator.canShare({ files:[file] }) && /iPhone|iPad|Android/.test(navigator.userAgent)) { try { await navigator.share({ files:[file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+ const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Image saved');
+}
+// ---------- smooth on phones: draw at lower resolution while orbiting, full resolution when you let go ----------
+{ const full = Math.min(devicePixelRatio, 2), moving = Math.min(devicePixelRatio, 1.25); let idleT = 0;
+  controls.addEventListener('start', () => { clearTimeout(idleT); if (renderer.getPixelRatio() !== moving) { renderer.setPixelRatio(moving); renderer.setSize(stage.clientWidth, stage.clientHeight, false); } });
+  controls.addEventListener('end', () => { clearTimeout(idleT); idleT = setTimeout(() => { renderer.setPixelRatio(full); renderer.setSize(stage.clientWidth, stage.clientHeight, false); render(); }, 120); }); }
+
 // ---------- start ----------
-makeGrid(); shapeBody(); applyLight(); bakeOthers(); syncCastUI();
+makeGrid(); shapeBody(); applyLight(); bakeOthers(); syncCastUI(); syncLibUI();
 camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix();
 controls.target.set(0, D.H * .5, 0);
 camera.position.set(D.H * .6, D.H * .6, D.H * 2.4);
@@ -2232,5 +2339,15 @@ if (/[?&]qa\b/.test(location.search)) {
 }
 window.__ready = true;
 </script>
+<dialog id="exportSheet" aria-labelledby="exTitle">
+ <form method="dialog">
+  <h2 id="exTitle">Export image</h2>
+  <p class="note">Size</p><div class="chips" id="exSize"></div>
+  <p class="note">Background</p><div class="chips" id="exBg"></div>
+  <label class="sw"><span>Hide guides and grid</span><input type="checkbox" role="switch" id="exClean" checked></label>
+  <p class="note" id="exInfo"></p>
+  <div class="row exRow"><button class="btn" value="cancel">Cancel</button><button class="primary" id="exGo" value="go">Save PNG</button></div>
+ </form>
+</dialog>
 </body>
 </html>
