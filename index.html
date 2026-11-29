@@ -458,11 +458,15 @@ function colorize() {
 }
 
 const _zAxis = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XZY');
+let skirtKey = '';
 function applyPose() {
+ const hasSkirt = st.outfit && st.outfit.some(q => ['skirt', 'dress'].includes(TYPES[q.type].kind)), key = JSON.stringify([st.pose.hipL, st.pose.hipR]);
+ if (hasSkirt && key !== skirtKey && R.H) { skirtKey = key; rebuildSkirts(); }
  bones.forEach((b, i) => b.quaternion.copy(restQ[i]));
  for (const j of ALLJ) {
   const v = st.pose[j] || [0, 0, 0, 0], c = CH[typeOf(j)], s = sideOf(j), sd = s === 'R' ? -1 : 1;
   let x = c[0] ? rad(v[0] * c[0][3]) : 0, y = c[1] ? rad((v[1] || 0) * c[1][3] * sd) : 0, z = c[2] ? rad((v[2] || 0) * c[2][3] * sd) : 0;
+  if (typeOf(j) === 'shoulder' && hasSkirt) z += rad(7) * sd; // hands rest outside a skirt instead of inside it
   for (const [b, f] of boneList(j)) {
    bones[b].quaternion.copy(restQ[b]);
    if (typeOf(j) === 'shoulder') bones[b].quaternion.multiply(_q.setFromAxisAngle(_zAxis, -armA[s] * sd)); // straighten A-pose first
@@ -744,7 +748,7 @@ const OPT = {
  legLen: ['Length', [['Brief', 'brief', .03], ['Short', 'short', .28], ['Knee', 'knee', .5], ['Capri', 'capri', .75], ['Full', 'full', .975]]],
  rise: ['Rise', [['Low', 'low', .2], ['Mid', 'mid', .3], ['High', 'high', .42]]],
  skirtLen: ['Length', [['Mini', 'mini', .3], ['Knee', 'knee', .52], ['Midi', 'midi', .75], ['Maxi', 'maxi', .95]]],
- flare: ['Shape', [['Straight', 'straight', .06], ['A-line', 'aline', .3], ['Full', 'full', .65]]],
+ flare: ['Shape', [['Straight', 'straight', .05], ['A-line', 'aline', .17], ['Full', 'full', .4]]],
  sockH: ['Height', [['Ankle', 'ankle', .95], ['Crew', 'crew', .8], ['Knee', 'knee', .55]]],
  shoeH: ['Height', [['Low', 'low', .955], ['High-top', 'high', .88], ['Boot', 'boot', .7]]],
  pattern: ['Pattern', [['Solid', 'solid', 0], ['Stripes', 'stripes', 1], ['Wide stripes', 'wide', 2.2]]],
@@ -808,6 +812,7 @@ function computeRegions() {
 function scoreFor(p) {
  // positive inside the piece, negative outside; continuous so hems can be cut smoothly
  const T = TYPES[p.type], o = p.opts, sc = new Float32Array(N), H = R.H, kind = T.kind === 'dress' ? 'top' : T.kind;
+ const shoe = st.outfit.find(q => TYPES[q.type].kind === 'shoes'), inShoe = !!shoe, shoeTop = shoe ? optVal('shoeH', shoe.opts.shoeH) : 0;
  for (let v = 0; v < N; v++) {
   const k = KIND[v], x = POS[v * 3], y = POS[v * 3 + 1], z = POS[v * 3 + 2];
   let s = -1;
@@ -815,7 +820,7 @@ function scoreFor(p) {
   if (kind === 'top') {
    if (k === K.arm || k === K.hand) s = T.tank ? Math.min(Math.abs(x) - H * .042, H * .075 - Math.abs(x)) / (H * .2) : optVal('sleeve', o.sleeve) - AT[v];
    else {
-    const hem = T.kind === 'dress' ? .36 : optVal('topLen', o.topLen), front = clamp((z - (R.eyeZ - H * .1)) / (H * .03), 0, 1);
+    const hem = T.kind === 'dress' ? .26 : optVal('topLen', o.topLen), front = clamp((z - (R.eyeZ - H * .1)) / (H * .03), 0, 1);
     let neckCut = T.tank ? 1.15 : .975;
     if (o.neck === 'v' && !T.tank) neckCut -= front * optVal('neck', 'v') * Math.max(0, 1 - Math.abs(x) / (H * .075));
     if (o.neck === 'scoop' && !T.tank) neckCut -= front * optVal('neck', 'scoop') * Math.max(0, 1 - (x / (H * .1)) ** 2);
@@ -825,7 +830,7 @@ function scoreFor(p) {
   } else if (kind === 'bottom') {
    s = (k === K.leg || k === K.foot) ? optVal('legLen', o.legLen) - LT[v] : (k === K.arm || k === K.hand) ? -1 : optVal('rise', o.rise) - TY[v];
    if (k === K.leg || k === K.foot) s = Math.min(s, optVal('rise', o.rise) - TY[v] + 2);
-  } else if (kind === 'socks') s = (k === K.leg || k === K.foot) ? LT[v] - optVal('sockH', o.sockH) : -1;
+  } else if (kind === 'socks') s = (k === K.leg || k === K.foot) ? Math.min(LT[v] - optVal('sockH', o.sockH), inShoe ? shoeTop + .02 - LT[v] : 9) : -1;
   else if (kind === 'shoes') s = (k === K.leg || k === K.foot) ? LT[v] - optVal('shoeH', o.shoeH) : -1;
   else if (kind === 'bra') {
    if (k !== K.torso && k !== K.neck) s = -1; else {
@@ -865,6 +870,27 @@ function skinned(g, p) {
  const m = new THREE.SkinnedMesh(g, garmentMat(p)); m.castShadow = true; m.frustumCulled = false; m.userData.piece = p.id;
  fig.add(m); m.bind(skeleton, mesh.bindMatrix); garments.push(m); return m;
 }
+// wrap groups of vertices in their 2D convex outline (one group per slice); ax/az pick the two coordinates
+function hullFill(groups, Q, ax, az, amt) {
+ const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+ for (const vs of groups) {
+  if (vs.length < 6) continue;
+  const pts = vs.map(v => [Q[v * 3 + ax], Q[v * 3 + az]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), lo = [], hi = [];
+  for (const p2 of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p2) <= 0) lo.pop(); lo.push(p2); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p2 = pts[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p2) <= 0) hi.pop(); hi.push(p2); }
+  const hull = lo.slice(0, -1).concat(hi.slice(0, -1)); if (hull.length < 3) continue;
+  let cx = 0, cz = 0; for (const h2 of hull) { cx += h2[0]; cz += h2[1]; } cx /= hull.length; cz /= hull.length;
+  for (const v of vs) {
+   const dx = Q[v * 3 + ax] - cx, dz = Q[v * 3 + az] - cz, rr = Math.hypot(dx, dz); if (rr < 1e-5) continue;
+   const ux = dx / rr, uz = dz / rr; let best = 0;
+   for (let i = 0; i < hull.length; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length], ex = b[0] - a[0], ez = b[1] - a[1], den = ux * ez - uz * ex; if (Math.abs(den) < 1e-9) continue;
+    const t = ((a[0] - cx) * ez - (a[1] - cz) * ex) / den, u = ((a[0] - cx) * uz - (a[1] - cz) * ux) / den; if (t > 0 && u >= 0 && u <= 1) best = Math.max(best, t);
+   }
+   if (best > rr) { const nr = rr + (best - rr) * amt; Q[v * 3 + ax] = cx + ux * nr; Q[v * 3 + az] = cz + uz * nr; }
+  }
+ }
+}
 function shellMesh(p, sc) {
  const NR = geo.attributes.normal.array, off = fitOff(p), shoe = TYPES[p.type].kind === 'shoes';
  const sole = shoe ? (p.opts.shoeH === 'boot' ? .022 : .016) * clamp(R.H / 1.69, .5, 1) : 0;
@@ -878,7 +904,7 @@ function shellMesh(p, sc) {
    if (sc[v] < -.3 || (KIND[v] !== K.torso && KIND[v] !== K.neck)) continue;
    const x = Math.abs(POS[v * 3]), y = POS[v * 3 + 1], z = POS[v * 3 + 2] + NR[v * 3 + 2] * off;
    if (z < az - H * .09) continue;
-   const wx = x <= ax ? 1 : clamp(1 - (x - ax) / (H * .06), 0, 1); if (!wx) continue;
+   const wx = x <= ax ? 1 : clamp(1 - (x - ax) / (H * .09), 0, 1); if (!wx) continue;
    const env = az + off - (y >= ay ? (y - ay) * 1.3 : (ay - y) * fall);
    if (env > z) DZ[v] = Math.min((env - z) * amt * wx, H * .08);
   }
@@ -907,36 +933,54 @@ function shellMesh(p, sc) {
   }
  }
  if (kd === 'bottom') {
-  // bridge the seat and crotch: close dips in each horizontal slice (buttock crease, groin creases) without rounding the hips
-  const yb0 = R.crotch - R.H * .015, yb1 = R.crotch + optVal('rise', p.opts.rise) * (R.neckY - R.crotch);
-  const BN = 90, dy = R.H * .008, sl = new Map(), ids = [], bin = a => ((Math.floor((a + Math.PI) / (2 * Math.PI) * BN) % BN) + BN) % BN;
+  // bridge the seat: wrap each horizontal slice of the hips in its convex outline, like stretched fabric (fills the buttock crease and groin dips, keeps the oval)
+  const yb0 = R.crotch + R.H * .01, yb1 = R.crotch + optVal('rise', p.opts.rise) * (R.neckY - R.crotch), dy = R.H * .008, sl = new Map();
   for (let v = 0; v < N; v++) {
-   if (!act[v]) continue; const k = KIND[v]; if (k !== K.torso && !(k === K.leg && LT[v] < .3)) continue;
-   const y = Q[v * 3 + 1]; if (y < yb0 || y > yb1) continue; ids.push(v);
-   const key = Math.floor(y / dy); let o = sl.get(key); if (!o) sl.set(key, o = { z0:1e9, z1:-1e9, r:new Float32Array(BN) });
-   const z = Q[v * 3 + 2]; if (z < o.z0) o.z0 = z; if (z > o.z1) o.z1 = z;
+   if (!act[v]) continue; const k = KIND[v]; if (k !== K.torso && !(k === K.leg && LT[v] < .25)) continue;
+   const y = Q[v * 3 + 1]; if (y < yb0 || y > yb1) continue;
+   const key = Math.floor(y / dy); if (!sl.has(key)) sl.set(key, []); sl.get(key).push(v);
   }
-  for (const v of ids) { const o = sl.get(Math.floor(Q[v * 3 + 1] / dy)), zc = (o.z0 + o.z1) / 2, x = Q[v * 3], z = Q[v * 3 + 2] - zc, b = bin(Math.atan2(x, z)); o.r[b] = Math.max(o.r[b], Math.hypot(x, z)); }
-  const Wn = 6;
-  for (const o of sl.values()) {
-   const dil = new Float32Array(BN), clo = new Float32Array(BN);
-   for (let b = 0; b < BN; b++) { let m = 0; for (let d = -Wn; d <= Wn; d++) m = Math.max(m, o.r[(b + d + BN) % BN]); dil[b] = m; }
-   for (let b = 0; b < BN; b++) { let m = 1e9; for (let d = -Wn; d <= Wn; d++) m = Math.min(m, dil[(b + d + BN) % BN]); clo[b] = m; }
-   o.c = clo;
+  hullFill(sl.values(), Q, 0, 2, .9);
+ }
+ if (kd === 'shoes') {
+  // one smooth toe box: wrap each heel-to-toe slice of each foot in its outline
+  const dz = .006 * clamp(R.H / 1.69, .5, 1.1), sl = new Map();
+  for (let v = 0; v < N; v++) { if (!act[v] || KIND[v] !== K.foot) continue; const key = (POS[v * 3] >= 0 ? 'L' : 'R') + Math.floor(Q[v * 3 + 2] / dz); if (!sl.has(key)) sl.set(key, []); sl.get(key).push(v); }
+  hullFill(sl.values(), Q, 0, 1, 1);
+  // then relax the surface both ways (Taubin smoothing keeps the size) to remove toe-tip ridges
+  const T4 = new Float32Array(N * 3);
+  for (let it = 0; it < 24; it++) {
+   const lam = it % 2 ? -.53 : .5; T4.set(Q);
+   for (let v = 0; v < N; v++) {
+    if (!act[v] || KIND[v] !== K.foot) continue; const o0 = NB.off[v], o1 = NB.off[v + 1]; let ax = 0, ay = 0, az = 0, n = 0;
+    for (let j = o0; j < o1; j++) { const u = NB.list[j]; if (!act[u]) continue; ax += T4[u * 3]; ay += T4[u * 3 + 1]; az += T4[u * 3 + 2]; n++; }
+    if (!n) continue; Q[v * 3] += (ax / n - T4[v * 3]) * lam; Q[v * 3 + 1] += (ay / n - T4[v * 3 + 1]) * lam; Q[v * 3 + 2] += (az / n - T4[v * 3 + 2]) * lam;
+   }
   }
-  for (const v of ids) {
-   const o = sl.get(Math.floor(Q[v * 3 + 1] / dy)), zc = (o.z0 + o.z1) / 2, x = Q[v * 3], z = Q[v * 3 + 2] - zc, rr = Math.hypot(x, z) || 1e-6, m = o.c[bin(Math.atan2(x, z))];
-   if (m > rr) { const k = (rr + (m - rr) * .95) / rr; Q[v * 3] = x * k; Q[v * 3 + 2] = zc + z * k; }
+ }
+ // ease in joint creases so bent poses don't push skin through (groin, back of knee, armpit, top of shoulder, inner elbow)
+ if (kd !== 'shoes' && kd !== 'hat') {
+  const e0 = .006 * clamp(R.H / 1.69, .5, 1.1), H = R.H, J0 = {};
+  for (const sd of ['L', 'R']) J0[sd] = { sh: R.sh[sd], el: jointPos(`lowerarm01.${sd}____head`), hp: R.hp[sd], kn: jointPos(`lowerleg01.${sd}____head`), bu: jointPos(`breast.${sd}____tail`) };
+  const bustK = .4 + 1.2 * Math.max(0, (st.body.bust ?? .5) - .3) * (1 - st.body.gender * .6);
+  const pv = new THREE.Vector3(), fall = (d, r) => Math.max(0, 1 - d / r);
+  for (let v = 0; v < N; v++) {
+   if (!act[v]) continue; const k = KIND[v]; if (k === K.head || k === K.hand || k === K.foot) continue;
+   const j = J0[POS[v * 3] >= 0 ? 'L' : 'R']; pv.fromArray(POS, v * 3);
+   const back = clamp(-NR[v * 3 + 2] * 2, 0, 1), front = clamp(NR[v * 3 + 2] * 2, 0, 1);
+   const side = clamp(Math.abs(NR[v * 3]) * 2, 0, 1), e = fall(pv.distanceTo(j.sh), H * .07) + fall(pv.distanceTo(j.el), H * .04) * front + fall(pv.distanceTo(j.hp), H * .08) + fall(pv.distanceTo(j.kn), H * .045) * back ;
+   const eb = k === K.torso ? fall(pv.distanceTo(j.bu), H * .1) * side * bustK * .014 * clamp(R.H / 1.69, .5, 1.1) : 0;
+   if (e > 0 || eb > 0) { const f = e0 * Math.min(e, 1.2) + eb; Q[v * 3] += NR[v * 3] * f; Q[v * 3 + 1] += NR[v * 3 + 1] * f; Q[v * 3 + 2] += NR[v * 3 + 2] * f; }
   }
  }
  // fill dips (belly button, nipples, ribs): move vertices outward toward their neighbors' average, never inward
  const overBra = (kd === 'top' || kd === 'dress') && st.outfit.some(q => TYPES[q.type].kind === 'bra');
- const cap = .012 * clamp(R.H / 1.69, .5, 1.1), moved = new Float32Array(N);
- const iters = kd === 'shoes' ? 2 : [6, 7, 9, 11, 13][Math.max(0, fi)] + (overBra ? 10 : 0), T2 = new Float32Array(N * 3);
+ const cap = (kd === 'shoes' ? .022 : .012) * clamp(R.H / 1.69, .5, 1.1), moved = new Float32Array(N);
+ const iters = kd === 'shoes' ? 28 : [6, 7, 9, 11, 13][Math.max(0, fi)] + (overBra ? 10 : 0), T2 = new Float32Array(N * 3);
  for (let it = 0; it < iters; it++) {
   T2.set(Q);
   for (let v = 0; v < N; v++) {
-   if (!act[v] || KIND[v] === K.hand || KIND[v] === K.head) continue;
+   if (!act[v] || (KIND[v] === K.hand && kd !== 'gloves') || KIND[v] === K.head) continue;
    const o0 = NB.off[v], o1 = NB.off[v + 1]; if (o1 === o0) continue;
    let ax = 0, ay = 0, az = 0, n = 0;
    for (let j = o0; j < o1; j++) { const u = NB.list[j]; if (!act[u]) continue; ax += T2[u * 3]; ay += T2[u * 3 + 1]; az += T2[u * 3 + 2]; n++; }
@@ -945,22 +989,6 @@ function shellMesh(p, sc) {
    const mv = Math.min(dn, cap - moved[v]);
    if (mv > 0) { moved[v] += mv; const dn2 = mv; Q[v * 3] += NR[v * 3] * dn2; Q[v * 3 + 1] += NR[v * 3 + 1] * dn2; Q[v * 3 + 2] += NR[v * 3 + 2] * dn2; }
    if (false) { Q[v * 3] += NR[v * 3] * dn; Q[v * 3 + 1] += NR[v * 3 + 1] * dn; Q[v * 3 + 2] += NR[v * 3 + 2] * dn; }
-  }
- }
- if (kd === 'bottom') {
-  // extra fill around the crotch so fabric spans the groin creases instead of outlining them
-  const cy = R.crotch, Hh = R.H, capC = .035 * scl0(), mv2 = new Float32Array(N), T3 = new Float32Array(N * 3);
-  const inZone = v => Math.abs(POS[v * 3]) < Hh * .075 && POS[v * 3 + 1] > cy - Hh * .07 && POS[v * 3 + 1] < cy + Hh * .07;
-  for (let it = 0; it < 30; it++) {
-   T3.set(Q);
-   for (let v = 0; v < N; v++) {
-    if (!act[v] || !inZone(v)) continue;
-    const o0 = NB.off[v], o1 = NB.off[v + 1]; let ax = 0, ay = 0, az = 0, n = 0;
-    for (let j = o0; j < o1; j++) { const u = NB.list[j]; if (!act[u]) continue; ax += T3[u * 3]; ay += T3[u * 3 + 1]; az += T3[u * 3 + 2]; n++; }
-    if (!n) continue;
-    const dx = ax / n - T3[v * 3], dy = ay / n - T3[v * 3 + 1], dz = az / n - T3[v * 3 + 2], dn = dx * NR[v * 3] + dy * NR[v * 3 + 1] + dz * NR[v * 3 + 2];
-    const mv = Math.min(dn, capC - mv2[v]); if (mv > 0) { mv2[v] += mv; Q[v * 3] += NR[v * 3] * mv; Q[v * 3 + 1] += NR[v * 3 + 1] * mv; Q[v * 3 + 2] += NR[v * 3 + 2] * mv; }
-   }
   }
  }
  // fabric folds: stacking at hems, creases behind the knee and inside the elbow, soft folds at the top of the thigh
@@ -1016,18 +1044,36 @@ function skirtMesh(p) {
  const ext = y => { let mx = 0, z0 = 1e9, z1 = -1e9; for (let v = 0; v < N; v++) { const k = KIND[v]; if (k !== K.torso && k !== K.leg) continue; const yy = POS[v * 3 + 1]; if (Math.abs(yy - y) > H * .012) continue; const x = Math.abs(POS[v * 3]), z = POS[v * 3 + 2]; if (x > mx) mx = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return z0 > z1 ? null : { rx: mx, cz: (z0 + z1) / 2, rz: (z1 - z0) / 2 }; };
  let widest = null, wy = top; for (let i = 0; i <= 16; i++) { const y = top + (Math.max(hem, R.crotch - H * .04) - top) * i / 16, e = ext(y); if (e && (!widest || e.rx > widest.rx)) { widest = e; wy = y; } }
  if (!widest) return;
- const RINGS = 22, SEG = 56, flare = optVal('flare', o.flare), pos = [], si = [], sw = [], idx = [], ct = [];
- const bRoot = BI.root, bL = BI['upperleg01.L'], bR = BI['upperleg01.R'];
+ const RINGS = 26, SEG = 64, flare = optVal('flare', o.flare), pos = [], si = [], sw = [], idx = [], ct = [];
+ const bRoot = BI.root, bL = BI['upperleg01.L'], bR = BI['upperleg01.R'], cz0 = widest.cz;
+ // each ring wraps the convex outline of the body at its height (hips and both thighs), then hangs: never narrower than the ring above plus the flare
+ const cross = (o2, a, b) => (a[0] - o2[0]) * (b[1] - o2[1]) - (a[1] - o2[1]) * (b[0] - o2[0]);
+ const hullAt = y => {
+  const pts = []; for (let v = 0; v < N; v++) { const k = KIND[v]; if (k !== K.torso && k !== K.leg) continue; if (Math.abs(POS[v * 3 + 1] - y) > H * .012) continue; pts.push([POS[v * 3], POS[v * 3 + 2] - cz0]); }
+  if (pts.length < 3) return null; pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const lo = [], hi = [];
+  for (const q of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+ };
+ const rayHull = (hull, ux, uz) => { let best = 0; for (let i = 0; i < hull.length; i++) { const a = hull[i], b = hull[(i + 1) % hull.length], ex = b[0] - a[0], ez = b[1] - a[1], den = ux * ez - uz * ex; if (Math.abs(den) < 1e-9) continue; const t = (a[0] * ez - a[1] * ex) / den, u = (a[0] * uz - a[1] * ux) / den; if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6) best = Math.max(best, t); } return best; };
+ let prev = null, prevY = top;
  for (let r = 0; r <= RINGS; r++) {
-  const t = r / RINGS, y = top + (hem - top) * t;
-  let e = y >= wy ? (ext(y) || widest) : widest;
-  if (y < wy) { const d = (wy - y); e = { rx: widest.rx + d * flare, cz: widest.cz, rz: widest.rz + d * flare * .9 }; } else e = { rx: Math.max(e.rx, widest.rx * .8), cz: e.cz, rz: Math.max(e.rz, widest.rz * .8) };
+  const t = r / RINGS, y = top + (hem - top) * t, hull = hullAt(y), rad2 = new Float32Array(SEG + 1);
+  for (let s = 0; s <= SEG; s++) {
+   const a = s / SEG * Math.PI * 2, ux = Math.sin(a), uz = Math.cos(a);
+   let rb = hull ? rayHull(hull, ux, uz) + off : 0;
+   if (prev) rb = Math.max(rb, prev[s] + (y < wy ? (prevY - y) * flare : 0));
+   rad2[s] = rb || (prev ? prev[s] : widest.rx + off);
+  }
+  for (let k = 0; k < 2; k++) for (let s = 0; s <= SEG; s++) { const a = rad2[(s + SEG - 1) % SEG], b = rad2[(s + 1) % SEG]; rad2[s] = Math.max(rad2[s], (a + b + rad2[s] * 2) / 4); }
+  prev = rad2; prevY = y;
   const down = clamp((wy - y) / Math.max(.01, wy - hem), 0, 1);
   for (let s = 0; s <= SEG; s++) {
    const a = s / SEG * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a);
-   pos.push(sx * (e.rx + off), y, e.cz + cz * (e.rz + off)); ct.push(y);
-   const dd = clamp(down / .3, 0, 1), wd = dd * dd * (3 - 2 * dd), sd = clamp((sx + .35) / .7, 0, 1), side = sd * sd * (3 - 2 * sd), wl = wd * side, wr = wd * (1 - side), wc = 0;
-   const L = wl + wc, Rr = wr + wc; si.push(bRoot, bL, bR, 0); sw.push(Math.max(0, 1 - L - Rr), L, Rr, 0);
+   pos.push(sx * rad2[s], y, cz0 + cz * rad2[s]); ct.push(y);
+   const lead = clamp(((st.pose.hipL || [0])[0] - (st.pose.hipR || [0])[0]) / 35, -1, 1) * .7 * (cz >= 0 ? 1 : -1) * (1 - Math.abs(sx));
+   const dd = clamp(down / .3, 0, 1), wd = dd * dd * (3 - 2 * dd), sd = clamp((sx + lead + .35) / .7, 0, 1), side = sd * sd * (3 - 2 * sd), wl = wd * side, wr = wd * (1 - side);
+   si.push(bRoot, bL, bR, 0); sw.push(Math.max(0, 1 - wl - wr), wl, wr, 0);
   }
  }
  for (let r = 0; r < RINGS; r++) for (let s = 0; s < SEG; s++) { const a = r * (SEG + 1) + s, b = a + SEG + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -1037,7 +1083,13 @@ function skirtMesh(p) {
  g.setIndex(idx); g.computeVertexNormals(); g.userData.skirt = true;
  skinned(g, p);
 }
+function rebuildSkirts() {
+ for (const m of garments.filter(m => m.geometry.userData.skirt)) { fig.remove(m); m.geometry.dispose(); m.material.dispose(); garments.splice(garments.indexOf(m), 1); }
+ for (const p of st.outfit) if (['skirt', 'dress'].includes(TYPES[p.type].kind)) skirtMesh(p);
+ colorClothes();
+}
 function buildClothes() {
+ skirtKey = JSON.stringify([st.pose.hipL, st.pose.hipR]);
  for (const m of garments) { fig.remove(m); m.geometry.dispose(); m.material.dispose(); }
  garments = [];
  if (!R.H) return;
@@ -1207,6 +1259,47 @@ camera.position.set(D.H * .6, D.H * .6, D.H * 2.4);
 frame(); syncBody(); renderPoseUI(); renderClothesUI(); renderFaceUI();
 loadPill.remove(); $('#app').classList.remove('loading');
 setTimeout(hideHint, 7000);
+// ---------- QA mode (?qa): paints skin that should be under clothing magenta so holes can be counted ----------
+if (/[?&]qa\b/.test(location.search)) {
+ const QAM = new THREE.MeshBasicMaterial({ vertexColors:true });
+ const qa = {
+  set(o) {
+   if (o.body) st.body = { ...DEF.body, ...o.body };
+   if (o.pose) st.pose = structuredClone(PRESETS[o.pose] || {});
+   if (o.outfit) st.outfit = o.outfit.map(([t, x]) => newPiece(t, x || {}));
+   st.face = {}; st.faceShape = 'none'; st.view.guide = false; st.view.turn = 0; st.view.lock = true;
+   sel = null; shapeBody(); frame(); if (o.angle != null) orbitTo(o.angle, o.el ?? 6);
+  },
+  covered() {
+   const cov = new Uint8Array(N);
+   for (const p of st.outfit) { const kd = TYPES[p.type].kind; if (kd === 'skirt') continue; const sc = scoreFor(p); for (let v = 0; v < N; v++) if (sc[v] > .06) cov[v] = 1; }
+   return cov;
+  },
+  count(mark = true) {
+   const cov = qa.covered(), keep = mesh.material, skin = new THREE.Color(0xd8c2b0), mag = new THREE.Color(0xff00ff);
+   for (let v = 0; v < N; v++) (cov[v] && mark ? mag : skin).toArray(COL, v * 3);
+   geo.attributes.color.needsUpdate = true; mesh.material = QAM; guide.visible = false; grid.visible = false;
+   renderer.render(scene, camera);
+   const c2 = document.createElement('canvas'); c2.width = canvas.width; c2.height = canvas.height; const g = c2.getContext('2d'); g.drawImage(canvas, 0, 0);
+   const px = g.getImageData(0, 0, c2.width, c2.height).data; let n = 0;
+   for (let i = 0; i < px.length; i += 4) if (px[i] > 200 && px[i + 1] < 70 && px[i + 2] > 200) n++;
+   return n;
+  },
+  // real poke-through only: visible covered skin that has the outside of a garment right behind it (openings like collars and leg holes don't count)
+  holes() {
+   const grab = () => { const c2 = document.createElement('canvas'); c2.width = canvas.width; c2.height = canvas.height; const g = c2.getContext('2d'); g.drawImage(canvas, 0, 0); return g.getImageData(0, 0, c2.width, c2.height).data; };
+   qa.count(); const A = grab();
+   const keepM = garments.map(m => m.material), GM = new THREE.MeshBasicMaterial({ color:0x00ff00, side:THREE.FrontSide });
+   mesh.visible = false; garments.forEach(m => { m.material = GM; }); scene.background = new THREE.Color(0x000000);
+   renderer.render(scene, camera); const B = grab();
+   mesh.visible = true; garments.forEach((m, i) => { m.material = keepM[i]; }); scene.background = null; GM.dispose();
+   let n = 0; for (let i = 0; i < A.length; i += 4) if (A[i] > 200 && A[i + 1] < 70 && A[i + 2] > 200 && B[i + 1] > 200 && B[i] < 60) n++;
+   return n;
+  },
+  restore() { mesh.material = mat; grid.visible = st.view.grid; colorize(); render(); },
+ };
+ window.__qa = qa;
+}
 window.__ready = true;
 </script>
 </body>
