@@ -49,7 +49,7 @@ button:active{transform:scale(.97)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #panel{background:var(--panel);border-top:1px solid var(--line);max-height:46dvh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
 .seg{position:sticky;top:0;z-index:2;background:var(--panel);padding:10px 0 6px}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--chip);border-radius:12px;padding:4px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--chip);border-radius:12px;padding:4px}
 .tabs button{height:40px;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted)}
 .tabs button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0002}
 .pane[hidden]{display:none}
@@ -77,6 +77,14 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .sw input:checked{background:var(--ink)}
 .sw input:checked::after{left:23px;background:var(--bg)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-2px;box-shadow:inset 0 0 0 1px #0003}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 6px}
+.swatch{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);padding:0;position:relative;cursor:pointer}
+.swatch[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.swatch.custom{background:conic-gradient(#e5484d,#e5be45,#2f6b4a,#46648e,#b9a7e0,#e5484d);display:grid;place-items:center;overflow:hidden}
+.swatch.custom input{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.save{display:flex;gap:8px;margin-top:10px}
+.save input{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 12px}
 .empty{color:var(--muted);font-size:15px;margin:8px 0}
 @media (min-width:860px){
  #app{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr)}
@@ -106,6 +114,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   <div class="seg"><div class="tabs" role="tablist">
    <button role="tab" data-tab="body" aria-selected="true">Body</button>
    <button role="tab" data-tab="pose" aria-selected="false">Pose</button>
+   <button role="tab" data-tab="clothes" aria-selected="false">Clothes</button>
    <button role="tab" data-tab="view" aria-selected="false">View</button>
   </div></div>
 
@@ -130,6 +139,16 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
     <label class="sw"><span>Keep feet on the floor</span><input type="checkbox" role="switch" id="lock"></label>
     <div class="row"><button class="link" id="resetPose">Reset whole pose</button></div>
    </div>
+  </div>
+
+  <div class="pane" id="p-clothes" hidden>
+   <div class="group"><h2>Outfits</h2>
+    <div class="chips" id="outfits"></div>
+    <form class="save" id="saveOutfit"><input id="outfitName" placeholder="Name this outfit" maxlength="30" autocomplete="off" aria-label="Outfit name"><button class="btn" type="submit">Save</button></form>
+    <div class="row"><button class="link" id="delOutfit" hidden></button></div>
+   </div>
+   <div class="group"><h2>Wearing</h2><div id="wearing"></div><div id="pieceBox"></div></div>
+   <div class="group"><h2>Add a piece</h2><div id="addRows"></div></div>
   </div>
 
   <div class="pane" id="p-view" hidden>
@@ -242,9 +261,9 @@ const PRESETS = {
 };
 
 const KEY = 'poseref-v2';
-const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false } };
+const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false }, outfit: [], saved: {} };
 let st = structuredClone(DEF);
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view } }; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view }, outfit: s.outfit || [], saved: s.saved || {} }; } catch (e) {}
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }, 300); };
 
 // ---------- scene ----------
@@ -285,12 +304,7 @@ function makeMat() {
  mat = s === 'silhouette' ? new THREE.MeshBasicMaterial({ vertexColors:true })
   : s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap })
   : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.62, metalness:0 });
- if (s !== 'silhouette') mat.onBeforeCompile = sh => {
-  sh.uniforms.uSpacing = CU.uSpacing; sh.uniforms.uContour = CU.uContour;
-  sh.vertexShader = 'attribute float contour;\nvarying float vContour;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvContour = contour;');
-  sh.fragmentShader = 'uniform float uSpacing;\nuniform float uContour;\nvarying float vContour;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
-   'float cq = vContour / uSpacing; float cw = fwidth(cq); float cl = (1.0 - smoothstep(cw * .4, cw * 1.4, .5 - abs(fract(cq) - .5))) * (1.0 - smoothstep(.18, .32, cw));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.13, .12, .14), cl * .6 * uContour);\n#include <dithering_fragment>');
- };
+ if (s !== 'silhouette') patchMat(mat);
  if (mesh) mesh.material = mat;
 }
 const bones = META.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.rotation.order = 'XZY'; return o; });
@@ -377,7 +391,7 @@ function shapeBody() {
  D.marks = [['Chin', chin - minY], ['Nipples', jointPos('breast.L____tail').y - minY], ['Navel', jointPos('spine03____head').y - minY], ['Crotch', crotch], ['Knees', jointPos('lowerleg01.L____head').y - minY]];
  CU.uSpacing.value = D.H * .022;
  buildGuide();
- colorize(); applyPose();
+ computeRegions(); buildClothes(); colorize(); applyPose();
 }
 
 function colorize() {
@@ -386,6 +400,7 @@ function colorize() {
  const sj = sel ? ALLJ.indexOf(sel) : -1;
  for (let v = 0; v < N; v++) { const c = VJ[v] === sj ? hi : EYE[v] ? eye : skin; c.toArray(COL, v * 3); }
  geo.attributes.color.needsUpdate = true; render();
+ colorClothes();
 }
 
 const _zAxis = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XZY');
@@ -407,7 +422,7 @@ function applyPose() {
  }
  fig.rotation.y = rad(st.view.turn); fig.position.y = -D.min;
  fig.updateMatrixWorld(true);
- if (st.view.lock) { const b = skinnedBox(); fig.position.y -= b.min.y; fig.updateMatrixWorld(true); }
+ if (st.view.lock) { const b = boxAll(); fig.position.y -= b.min.y; fig.updateMatrixWorld(true); }
  mesh.boundingSphere = null; mesh.boundingBox = null;
  render();
 }
@@ -426,7 +441,7 @@ function makeGrid() {
  grid = new THREE.GridHelper(6, 24, css('--grid'), css('--grid')); grid.position.y = .001; grid.visible = st.view.grid; scene.add(grid);
 }
 function frame() {
- const b = skinnedBox(), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
+ const b = boxAll(), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
  const dir = camera.position.clone().sub(controls.target).normalize(), dist = (Math.max(z.y, Math.max(z.x, z.z) * .85) * 2.5 + .05) * Math.tan(rad(15)) / Math.tan(rad(camera.fov / 2));
  controls.target.copy(c); camera.position.copy(c).add(dir.multiplyScalar(dist)); controls.update(); render();
 }
@@ -468,8 +483,9 @@ const up = e => {
  if (e.type === 'pointerup' && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && performance.now() - down.t < 450) {
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
-  const hit = ray.intersectObject(mesh, false)[0];
-  select(hit ? ALLJ[VJ[hit.face.a]] : null, !!hit);
+  const hit = ray.intersectObjects([mesh, ...garments], false)[0];
+  if (hit && hit.object.userData.piece && clothesOpen()) { selPiece = hit.object.userData.piece; hideHint(); colorClothes(); renderClothesUI(); }
+  else select(hit ? (hit.object.geometry.userData.skirt ? 'hips' : ALLJ[(hit.object.geometry.userData.vj || VJ)[hit.face.a]]) : null, !!hit);
  }
  down = null;
 };
@@ -477,11 +493,11 @@ canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel
 
 // ---------- undo ----------
 const hist = [];
-const snapState = () => JSON.stringify({ body: st.body, pose: st.pose });
+const snapState = () => JSON.stringify({ body: st.body, pose: st.pose, outfit: st.outfit });
 function pushUndo(s) { hist.push(s || snapState()); if (hist.length > 80) hist.shift(); $('#undo').disabled = false; }
 $('#undo').onclick = () => {
- const s = hist.pop(); if (!s) return; const o = JSON.parse(s); st.body = o.body; st.pose = o.pose;
- $('#undo').disabled = !hist.length; shapeBody(); frame(); syncBody(); renderPoseUI(); save(); toast('Undone');
+ const s = hist.pop(); if (!s) return; const o = JSON.parse(s); st.body = o.body; st.pose = o.pose; st.outfit = o.outfit || []; if (!st.outfit.some(q => q.id === selPiece)) selPiece = st.outfit.length ? st.outfit[0].id : null;
+ $('#undo').disabled = !hist.length; shapeBody(); frame(); syncBody(); renderPoseUI(); renderClothesUI(); save(); toast('Undone');
 };
 
 // ---------- UI helpers ----------
@@ -505,7 +521,7 @@ function chips(el, items, isOn, onTap) {
  for (const [label, val] of items) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; b.setAttribute('aria-pressed', isOn(val)); b.onclick = () => onTap(val); el.appendChild(b); }
 }
 const tabs = [...document.querySelectorAll('[data-tab]')];
-function tab(name) { $('#panel').scrollTop = 0; tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); ['body','pose','view'].forEach(n => $('#p-' + n).hidden = n !== name); }
+function tab(name) { $('#panel').scrollTop = 0; tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); ['body','pose','clothes','view'].forEach(n => $('#p-' + n).hidden = n !== name); if (typeof colorClothes === 'function' && R.H) colorClothes(); }
 tabs.forEach(b => b.onclick = () => tab(b.dataset.tab));
 
 // ---------- Body tab ----------
@@ -577,7 +593,7 @@ function orbitTo(azDeg, elDeg) {
 chips($('#angles'), [['Front', 0], ['¾ view', 40], ['Side', 90], ['Back', 180]], () => false, a => orbitTo(a, null));
 chips($('#heights'), [['Low angle', -6], ['Eye level', 6], ['High angle', 40]], () => false, e => orbitTo(null, e));
 $('#turnSl').append(slider({ label:'Turn', min:-180, max:180, value:st.view.turn, fmt:x => Math.round(x) + '°', onInput:x => { st.view.turn = x; applyPose(); } }));
-function syncStyles() { chips($('#styles'), [['Shaded', 'shaded'], ['Toon', 'toon'], ['Silhouette', 'silhouette']], s => s === st.view.style, s => { st.view.style = s; makeMat(); colorize(); syncStyles(); save(); }); }
+function syncStyles() { chips($('#styles'), [['Shaded', 'shaded'], ['Toon', 'toon'], ['Silhouette', 'silhouette']], s => s === st.view.style, s => { st.view.style = s; makeMat(); buildClothes(); colorize(); applyPose(); syncStyles(); save(); }); }
 syncStyles();
 $('#lightSl').append(
  slider({ label:'Direction', min:-180, max:180, value:st.view.lightAz, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightAz = x; applyLight(); } }),
@@ -654,6 +670,261 @@ function syncComp() {
 new ResizeObserver(drawComp).observe(stage);
 syncComp();
 
+// ---------- clothing: body-fitted pieces that follow shape and pose ----------
+const COLORS = [['White', '#F2F0EB'], ['Black', '#232327'], ['Gray', '#8C8C93'], ['Navy', '#22325A'], ['Denim', '#46648E'], ['Red', '#B8322C'], ['Green', '#2F6B4A'], ['Khaki', '#B9A57E'], ['Pink', '#E7A3B4'], ['Yellow', '#E5BE45'], ['Brown', '#6B4A35']];
+const FITS = [['Skin-tight', 'tight', .0025], ['Fitted', 'fitted', .006], ['Regular', 'regular', .012], ['Relaxed', 'relaxed', .02], ['Oversized', 'oversized', .032]];
+const OPT = {
+ sleeve: ['Sleeves', [['None', 'none', -1], ['Short', 'short', .3], ['Elbow', 'elbow', .5], ['¾', 'threeq', .72], ['Long', 'long', .985]]],
+ topLen: ['Length', [['Crop', 'crop', .62], ['Waist', 'waist', .42], ['Hip', 'hip', .2], ['Tunic', 'tunic', .02]]],
+ neck: ['Neckline', [['Crew', 'crew', 0], ['V-neck', 'v', .2], ['Scoop', 'scoop', .12]]],
+ legLen: ['Length', [['Short', 'short', .28], ['Knee', 'knee', .5], ['Capri', 'capri', .75], ['Full', 'full', .975]]],
+ rise: ['Rise', [['Low', 'low', .2], ['Mid', 'mid', .3], ['High', 'high', .42]]],
+ skirtLen: ['Length', [['Mini', 'mini', .3], ['Knee', 'knee', .52], ['Midi', 'midi', .75], ['Maxi', 'maxi', .95]]],
+ flare: ['Shape', [['Straight', 'straight', .06], ['A-line', 'aline', .3], ['Full', 'full', .65]]],
+ sockH: ['Height', [['Ankle', 'ankle', .95], ['Crew', 'crew', .8], ['Knee', 'knee', .55]]],
+ shoeH: ['Height', [['Low', 'low', .955], ['High-top', 'high', .88], ['Boot', 'boot', .7]]],
+ pattern: ['Pattern', [['Solid', 'solid', 0], ['Stripes', 'stripes', 1], ['Wide stripes', 'wide', 2.2]]],
+};
+const optVal = (k, v) => (OPT[k][1].find(o => o[1] === v) || OPT[k][1][0])[2];
+const TYPES = {
+ tshirt:   { label:'T-shirt', kind:'top', layer:1, fit:'regular', color:'#F2F0EB', opts:{ sleeve:'short', topLen:'hip', neck:'crew' } },
+ longsleeve:{ label:'Long sleeve', kind:'top', layer:1, fit:'fitted', color:'#8C8C93', opts:{ sleeve:'long', topLen:'hip', neck:'crew' } },
+ tank:     { label:'Tank top', kind:'top', layer:1, fit:'fitted', color:'#232327', opts:{ sleeve:'none', topLen:'hip', neck:'scoop' }, tank:true },
+ hoodie:   { label:'Hoodie', kind:'top', layer:2, fit:'relaxed', color:'#8C8C93', opts:{ sleeve:'long', topLen:'hip', neck:'crew' } },
+ jacket:   { label:'Jacket', kind:'top', layer:3, fit:'regular', color:'#22325A', opts:{ sleeve:'long', topLen:'hip', neck:'v' } },
+ pants:    { label:'Pants', kind:'bottom', layer:1, fit:'regular', color:'#46648E', opts:{ legLen:'full', rise:'mid' } },
+ shorts:   { label:'Shorts', kind:'bottom', layer:1, fit:'regular', color:'#B9A57E', opts:{ legLen:'short', rise:'mid' } },
+ leggings: { label:'Leggings', kind:'bottom', layer:0, fit:'tight', color:'#232327', opts:{ legLen:'full', rise:'high' } },
+ skirt:    { label:'Skirt', kind:'skirt', layer:1, fit:'fitted', color:'#22325A', opts:{ skirtLen:'knee', rise:'mid', flare:'aline' } },
+ dress:    { label:'Dress', kind:'dress', layer:1, fit:'fitted', color:'#B8322C', opts:{ sleeve:'short', neck:'scoop', skirtLen:'knee', flare:'aline' } },
+ socks:    { label:'Socks', kind:'socks', layer:0, fit:'tight', color:'#F2F0EB', opts:{ sockH:'crew' } },
+ sneakers: { label:'Sneakers', kind:'shoes', layer:2, fit:'fitted', color:'#F2F0EB', opts:{ shoeH:'low' } },
+ boots:    { label:'Boots', kind:'shoes', layer:2, fit:'fitted', color:'#6B4A35', opts:{ shoeH:'boot' } },
+ beanie:   { label:'Beanie', kind:'hat', layer:1, fit:'fitted', color:'#22325A', opts:{} },
+ gloves:   { label:'Gloves', kind:'gloves', layer:1, fit:'fitted', color:'#232327', opts:{} },
+};
+const KIND_OPTS = { top:['sleeve','topLen','neck'], bottom:['legLen','rise'], skirt:['skirtLen','rise','flare'], dress:['sleeve','neck','skirtLen','flare'], socks:['sockH'], shoes:['shoeH'], hat:[], gloves:[] };
+const ADD_ROWS = [['Tops', ['tshirt','longsleeve','tank','hoodie','jacket']], ['Bottoms', ['pants','shorts','leggings','skirt','dress']], ['Feet & extras', ['socks','sneakers','boots','beanie','gloves']]];
+const OUTFITS = {
+ Casual: [['tshirt', { color:'#F2F0EB' }], ['pants', { color:'#46648E' }], ['sneakers', {}]],
+ Athletic: [['tank', {}], ['shorts', { color:'#8C8C93', fit:'fitted' }], ['socks', {}], ['sneakers', { opts:{ shoeH:'high' } }]],
+ Winter: [['longsleeve', { color:'#F2F0EB' }], ['hoodie', {}], ['pants', { color:'#232327' }], ['boots', {}], ['beanie', {}], ['gloves', {}]],
+ 'Dress up': [['dress', {}], ['sneakers', { color:'#232327' }]],
+ Office: [['longsleeve', { color:'#F2F0EB', fit:'regular', opts:{ sleeve:'long', topLen:'hip', neck:'v' } }], ['jacket', { color:'#232327' }], ['pants', { color:'#232327' }], ['boots', { color:'#232327', opts:{ shoeH:'low' } }]],
+};
+let pid = 1;
+const newPiece = (type, o = {}) => { const T = TYPES[type]; return { id: pid++, type, color: o.color || T.color, fit: o.fit || T.fit, pattern: o.pattern || 'solid', opts: { ...T.opts, ...(o.opts || {}) } }; };
+if (!Array.isArray(st.outfit)) st.outfit = []; if (!st.saved || typeof st.saved !== 'object') st.saved = {};
+st.outfit.forEach(p => { p.id = pid++; });
+let garments = [], selPiece = null;
+
+// per-vertex measurements at rest, used to cut pieces out of the body surface
+const TY = new Float32Array(N), AT = new Float32Array(N), LT = new Float32Array(N), KIND = new Uint8Array(N);
+const K = { torso:1, arm:2, hand:3, leg:4, foot:5, head:6, neck:7 };
+let R = {};
+function computeRegions() {
+ const crotch = D.min + D.marks[3][1], neckY = jointPos('neck01____head').y;
+ const sh = { L:jointPos('upperarm01.L____head'), R:jointPos('upperarm01.R____head') }, wr = { L:jointPos('wrist.L____head'), R:jointPos('wrist.R____head') };
+ const hp = { L:jointPos('upperleg01.L____head'), R:jointPos('upperleg01.R____head') }, an = { L:jointPos('foot.L____head'), R:jointPos('foot.R____head') };
+ let ey = 0, ez = 0, ec = 0; for (let v = 0; v < N; v++) if (EYE[v]) { ey += POS[v * 3 + 1]; ez += POS[v * 3 + 2]; ec++; }
+ R = { crotch, neckY, hipY:(hp.L.y + hp.R.y) / 2, ankleY:(an.L.y + an.R.y) / 2, brow: ey / ec + D.H * .022, eyeZ: ez / ec, H: D.H, sh, hp };
+ const tmp = new THREE.Vector3();
+ for (let v = 0; v < N; v++) {
+  const t = typeOf(ALLJ[VJ[v]]), x = POS[v * 3], y = POS[v * 3 + 1], s = x >= 0 ? 'L' : 'R';
+  tmp.fromArray(POS, v * 3);
+  KIND[v] = EYE[v] ? 0 : t === 'head' ? K.head : t === 'neck' ? K.neck : ['hips','spine','chest'].includes(t) ? K.torso : t === 'wrist' ? K.hand : ['shoulder','elbow'].includes(t) ? K.arm : t === 'ankle' ? K.foot : K.leg;
+  TY[v] = (y - crotch) / (neckY - crotch);
+  const a = sh[s], ab = wr[s].clone().sub(a); AT[v] = tmp.clone().sub(a).dot(ab) / ab.lengthSq();
+  const h = hp[s], hb = an[s].clone().sub(h); LT[v] = tmp.clone().sub(h).dot(hb) / hb.lengthSq();
+ }
+}
+function scoreFor(p) {
+ // positive inside the piece, negative outside; continuous so hems can be cut smoothly
+ const T = TYPES[p.type], o = p.opts, sc = new Float32Array(N), H = R.H, kind = T.kind === 'dress' ? 'top' : T.kind;
+ for (let v = 0; v < N; v++) {
+  const k = KIND[v], x = POS[v * 3], y = POS[v * 3 + 1], z = POS[v * 3 + 2];
+  let s = -1;
+  if (k === 0) { sc[v] = -1; continue; }
+  if (kind === 'top') {
+   if (k === K.arm || k === K.hand) s = optVal('sleeve', o.sleeve) - AT[v];
+   else {
+    const hem = T.kind === 'dress' ? .36 : optVal('topLen', o.topLen), front = clamp((z - (R.eyeZ - H * .1)) / (H * .03), 0, 1);
+    let neckCut = .975;
+    if (o.neck === 'v') neckCut -= front * optVal('neck', 'v') * Math.max(0, 1 - Math.abs(x) / (H * .075));
+    if (o.neck === 'scoop') neckCut -= front * optVal('neck', 'scoop') * Math.max(0, 1 - (x / (H * .1)) ** 2);
+    s = Math.min(TY[v] - hem, neckCut - TY[v]);
+    if (T.tank) s = Math.min(s, Math.max((H * .085 - Math.abs(x)) / (H * .25), .78 - TY[v]));
+   }
+  } else if (kind === 'bottom') {
+   s = (k === K.leg || k === K.foot) ? optVal('legLen', o.legLen) - LT[v] : (k === K.arm || k === K.hand) ? -1 : optVal('rise', o.rise) - TY[v];
+   if (k === K.leg || k === K.foot) s = Math.min(s, optVal('rise', o.rise) - TY[v] + 2);
+  } else if (kind === 'socks') s = (k === K.leg || k === K.foot) ? LT[v] - optVal('sockH', o.sockH) : -1;
+  else if (kind === 'shoes') s = (k === K.leg || k === K.foot) ? LT[v] - optVal('shoeH', o.shoeH) : -1;
+  else if (kind === 'gloves') s = (k === K.arm || k === K.hand) ? AT[v] - .96 : -1;
+  else if (kind === 'hat') s = (k === K.head || k === K.neck) ? (y - (R.brow - H * .02 * clamp((R.eyeZ - H * .04 - z) / (H * .04), 0, 1))) / H * 10 : -1;
+  sc[v] = s;
+ }
+ return sc;
+}
+const fitOff = p => (FITS.find(f => f[1] === p.fit) || FITS[2])[2] * clamp(R.H / 1.69, .5, 1.1) + TYPES[p.type].layer * .004 + (TYPES[p.type].kind === 'top' || TYPES[p.type].kind === 'dress' ? .003 : 0);
+function patchMat(m, stripe, stripeCol) {
+ m.onBeforeCompile = sh => {
+  sh.uniforms.uSpacing = CU.uSpacing; sh.uniforms.uContour = CU.uContour; sh.uniforms.uStripe = { value: stripe || 0 }; sh.uniforms.uStripeCol = { value: stripeCol || new THREE.Color() };
+  sh.vertexShader = 'attribute float contour;\nvarying float vContour;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvContour = contour;');
+  sh.fragmentShader = 'uniform float uSpacing;\nuniform float uContour;\nuniform float uStripe;\nuniform vec3 uStripeCol;\nvarying float vContour;\n' + sh.fragmentShader
+   .replace('#include <color_fragment>', '#include <color_fragment>\nif (uStripe > 0.0) { diffuseColor.rgb = mix(diffuseColor.rgb, uStripeCol, step(.5, fract(vContour / (uSpacing * uStripe * 1.1)))); }')
+   .replace('#include <dithering_fragment>', 'float cq = vContour / uSpacing; float cw = fwidth(cq); float cl = (1.0 - smoothstep(cw * .4, cw * 1.4, .5 - abs(fract(cq) - .5))) * (1.0 - smoothstep(.18, .32, cw));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.13, .12, .14), cl * .6 * uContour);\n#include <dithering_fragment>');
+ };
+ m.customProgramCacheKey = () => 'pr' + (stripe ? 1 : 0);
+ return m;
+}
+function garmentMat(p) {
+ const s = st.view.style, side = THREE.DoubleSide;
+ if (s === 'silhouette') return new THREE.MeshBasicMaterial({ vertexColors:true, side });
+ const c = new THREE.Color(p.color), lum = c.r * .3 + c.g * .59 + c.b * .11;
+ const m = s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap, side }) : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.85, metalness:0, side });
+ return patchMat(m, optVal('pattern', p.pattern), new THREE.Color(lum > .45 ? '#26262B' : '#F2F0EB'));
+}
+function skinned(g, p) {
+ const m = new THREE.SkinnedMesh(g, garmentMat(p)); m.castShadow = true; m.frustumCulled = false; m.userData.piece = p.id;
+ fig.add(m); m.bind(skeleton, mesh.bindMatrix); garments.push(m); return m;
+}
+function shellMesh(p, sc) {
+ const NR = geo.attributes.normal.array, off = fitOff(p), shoe = TYPES[p.type].kind === 'shoes';
+ const sole = shoe ? (p.opts.shoeH === 'boot' ? .022 : .016) * clamp(R.H / 1.69, .5, 1) : 0;
+ const pos = [], si = [], sw = [], ct = [], vj = [], idx = [], map = new Int32Array(N).fill(-1), emap = new Map();
+ const P = (v, k) => POS[v * 3 + k] + NR[v * 3 + k] * off - (k === 1 && shoe && NR[v * 3 + 1] < -.5 ? sole : 0);
+ const push = (v, x, y, z, c) => { pos.push(x, y, z); for (let k = 0; k < 4; k++) { si.push(SKI[v * 4 + k]); sw.push(SKW[v * 4 + k] / 255); } ct.push(c); vj.push(VJ[v]); return pos.length / 3 - 1; };
+ const V = v => map[v] >= 0 ? map[v] : (map[v] = push(v, P(v, 0), P(v, 1), P(v, 2), CONT[v]));
+ const E = (a, b) => { // point where the cut line crosses edge a-b
+  const key = a < b ? a * N + b : b * N + a; if (emap.has(key)) return emap.get(key);
+  const t = sc[a] / (sc[a] - sc[b]), L = (k) => P(a, k) + (P(b, k) - P(a, k)) * t;
+  const i = push(t < .5 ? a : b, L(0), L(1), L(2), CONT[a] + (CONT[b] - CONT[a]) * t); emap.set(key, i); return i;
+ };
+ for (let i = 0; i < INDEX.length; i += 3) {
+  const t = [INDEX[i], INDEX[i + 1], INDEX[i + 2]], inn = t.map(v => sc[v] >= 0), n = inn[0] + inn[1] + inn[2];
+  if (n === 0) continue;
+  if (n === 3) { idx.push(V(t[0]), V(t[1]), V(t[2])); continue; }
+  const lone = n === 1 ? inn.indexOf(true) : inn.indexOf(false), a = t[lone], b = t[(lone + 1) % 3], c = t[(lone + 2) % 3];
+  if (n === 1) idx.push(V(a), E(a, b), E(a, c));
+  else { const eb = E(a, b), ec = E(a, c); idx.push(eb, V(b), V(c), eb, V(c), ec); }
+ }
+ if (!idx.length) return;
+ const g = new THREE.BufferGeometry();
+ g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
+ g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setAttribute('contour', new THREE.Float32BufferAttribute(ct, 1));
+ g.setIndex(idx); g.computeVertexNormals(); g.userData.vj = vj;
+ skinned(g, p);
+}
+function skirtMesh(p) {
+ // a flared tube from the waist to the hem, blended between the hips and each thigh so it follows the legs
+ const o = p.opts, H = R.H, off = fitOff(p);
+ const top = R.crotch + (TYPES[p.type].kind === 'dress' ? .4 : optVal('rise', o.rise)) * (R.neckY - R.crotch), hem = R.hipY - optVal('skirtLen', o.skirtLen) * (R.hipY - R.ankleY);
+ const ext = y => { let mx = 0, z0 = 1e9, z1 = -1e9; for (let v = 0; v < N; v++) { const k = KIND[v]; if (k !== K.torso && k !== K.leg) continue; const yy = POS[v * 3 + 1]; if (Math.abs(yy - y) > H * .012) continue; const x = Math.abs(POS[v * 3]), z = POS[v * 3 + 2]; if (x > mx) mx = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return z0 > z1 ? null : { rx: mx, cz: (z0 + z1) / 2, rz: (z1 - z0) / 2 }; };
+ let widest = null, wy = top; for (let i = 0; i <= 16; i++) { const y = top + (Math.max(hem, R.crotch - H * .04) - top) * i / 16, e = ext(y); if (e && (!widest || e.rx > widest.rx)) { widest = e; wy = y; } }
+ if (!widest) return;
+ const RINGS = 22, SEG = 56, flare = optVal('flare', o.flare), pos = [], si = [], sw = [], idx = [], ct = [];
+ const bRoot = BI.root, bL = BI['upperleg01.L'], bR = BI['upperleg01.R'];
+ for (let r = 0; r <= RINGS; r++) {
+  const t = r / RINGS, y = top + (hem - top) * t;
+  let e = y >= wy ? (ext(y) || widest) : widest;
+  if (y < wy) { const d = (wy - y); e = { rx: widest.rx + d * flare, cz: widest.cz, rz: widest.rz + d * flare * .9 }; } else e = { rx: Math.max(e.rx, widest.rx * .8), cz: e.cz, rz: Math.max(e.rz, widest.rz * .8) };
+  const down = clamp((wy - y) / Math.max(.01, wy - hem), 0, 1);
+  for (let s = 0; s <= SEG; s++) {
+   const a = s / SEG * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a);
+   pos.push(sx * (e.rx + off), y, e.cz + cz * (e.rz + off)); ct.push(y);
+   const dd = clamp(down / .3, 0, 1), wd = dd * dd * (3 - 2 * dd), sd = clamp((sx + .35) / .7, 0, 1), side = sd * sd * (3 - 2 * sd), wl = wd * side, wr = wd * (1 - side), wc = 0;
+   const L = wl + wc, Rr = wr + wc; si.push(bRoot, bL, bR, 0); sw.push(Math.max(0, 1 - L - Rr), L, Rr, 0);
+  }
+ }
+ for (let r = 0; r < RINGS; r++) for (let s = 0; s < SEG; s++) { const a = r * (SEG + 1) + s, b = a + SEG + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+ const g = new THREE.BufferGeometry();
+ g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
+ g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setAttribute('contour', new THREE.Float32BufferAttribute(ct, 1));
+ g.setIndex(idx); g.computeVertexNormals(); g.userData.skirt = true;
+ skinned(g, p);
+}
+function buildClothes() {
+ for (const m of garments) { fig.remove(m); m.geometry.dispose(); m.material.dispose(); }
+ garments = [];
+ if (!R.H) return;
+ for (const p of st.outfit) {
+  const kind = TYPES[p.type].kind;
+  if (kind !== 'skirt') shellMesh(p, scoreFor(p));
+  if (kind === 'skirt' || kind === 'dress') skirtMesh(p);
+ }
+ colorClothes();
+}
+function colorClothes() {
+ const silo = st.view.style === 'silhouette', ink = new THREE.Color(css('--ink')), hi = new THREE.Color(css('--accent')), sj = sel ? ALLJ.indexOf(sel) : -1;
+ for (const m of garments) {
+  const p = st.outfit.find(q => q.id === m.userData.piece); if (!p) continue;
+  const base = silo ? ink : new THREE.Color(p.color), C = m.geometry.attributes.color.array, n = C.length / 3, vj = m.geometry.userData.vj;
+  for (let v = 0; v < n; v++) (vj && vj[v] === sj ? hi : base).toArray(C, v * 3);
+  m.geometry.attributes.color.needsUpdate = true;
+ }
+ render();
+}
+const clothesOpen = () => !$('#p-clothes').hidden;
+function boxAll() {
+ const b = skinnedBox();
+ for (const m of garments) { m.computeBoundingBox(); b.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld)); m.boundingBox = null; m.boundingSphere = null; }
+ return b;
+}
+
+// ---------- Clothes tab ----------
+function clothesChange(rebuild = true) { if (rebuild) buildClothes(); applyPose(); renderClothesUI(); save(); }
+function renderClothesUI() {
+ chips($('#outfits'), [...Object.keys(OUTFITS).map(k => [k, 'p:' + k]), ...Object.keys(st.saved).map(k => [k, 's:' + k]), ['None', 'none']], () => false, k => {
+  pushUndo();
+  if (k === 'none') st.outfit = [];
+  else if (k.startsWith('p:')) st.outfit = OUTFITS[k.slice(2)].map(([t, o]) => newPiece(t, o));
+  else st.outfit = st.saved[k.slice(2)].map(q => ({ ...structuredClone(q), id: pid++ }));
+  selPiece = st.outfit.length ? st.outfit[0].id : null; lastOutfit = k.startsWith('s:') ? k.slice(2) : null; clothesChange(); toast(k === 'none' ? 'Clothes off' : k.slice(2));
+ });
+ const del = $('#delOutfit'); del.hidden = !lastOutfit || !st.saved[lastOutfit]; if (!del.hidden) del.textContent = `Delete "${lastOutfit}"`;
+ const add = $('#addRows'); add.innerHTML = '';
+ for (const [label, types] of ADD_ROWS) {
+  const h = document.createElement('p'); h.className = 'note'; h.textContent = label; add.appendChild(h);
+  const row = document.createElement('div'); row.className = 'chips'; add.appendChild(row);
+  chips(row, types.map(t => ['+ ' + TYPES[t].label, t]), () => false, t => { pushUndo(); const p = newPiece(t); st.outfit.push(p); selPiece = p.id; clothesChange(); toast(TYPES[t].label + ' added'); });
+ }
+ const wear = $('#wearing');
+ if (!st.outfit.length) { wear.innerHTML = '<p class="empty">Nothing on yet. Pick an outfit or add a piece.</p>'; $('#pieceBox').innerHTML = ''; return; }
+ wear.innerHTML = ''; const row = document.createElement('div'); row.className = 'chips'; wear.appendChild(row);
+ chips(row, st.outfit.map(p => [TYPES[p.type].label, p.id]), id => id === selPiece, id => { selPiece = id; colorClothes(); renderClothesUI(); });
+ [...row.children].forEach((b, i) => { const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = st.outfit[i].color; b.prepend(dot); });
+ renderPiece();
+}
+let lastOutfit = null;
+function renderPiece() {
+ const box = $('#pieceBox'); box.innerHTML = '';
+ const p = st.outfit.find(q => q.id === selPiece); if (!p) return;
+ const T = TYPES[p.type];
+ const h = document.createElement('h2'); h.textContent = T.label; box.appendChild(h);
+ const sw = document.createElement('div'); sw.className = 'swatches';
+ for (const [name, hex] of COLORS) { const b = document.createElement('button'); b.className = 'swatch'; b.style.background = hex; b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', hex.toLowerCase() === p.color.toLowerCase()); b.onclick = () => { pushUndo(); p.color = hex; clothesChange(); }; sw.appendChild(b); }
+ const custom = document.createElement('label'); custom.className = 'swatch custom'; custom.setAttribute('aria-label', 'Custom color');
+ const ci = document.createElement('input'); ci.type = 'color'; ci.value = p.color; custom.appendChild(ci);
+ ci.oninput = () => { p.color = ci.value; buildClothes(); applyPose(); }; ci.onchange = () => { renderClothesUI(); save(); };
+ sw.appendChild(custom); box.appendChild(sw);
+ const group = (label, items, isOn, onTap) => { const l = document.createElement('p'); l.className = 'note'; l.textContent = label; box.appendChild(l); const r = document.createElement('div'); r.className = 'chips'; box.appendChild(r); chips(r, items, isOn, onTap); };
+ group('Size and fit', FITS.map(f => [f[0], f[1]]), v => v === p.fit, v => { pushUndo(); p.fit = v; clothesChange(); });
+ for (const k of KIND_OPTS[T.kind]) group(OPT[k][0], OPT[k][1].map(o => [o[0], o[1]]), v => v === p.opts[k], v => { pushUndo(); p.opts[k] = v; clothesChange(); });
+ if (T.kind !== 'shoes') group('Pattern', OPT.pattern[1].map(o => [o[0], o[1]]), v => v === p.pattern, v => { pushUndo(); p.pattern = v; clothesChange(); });
+ const row = document.createElement('div'); row.className = 'row';
+ const rm = document.createElement('button'); rm.className = 'btn'; rm.textContent = 'Remove ' + T.label.toLowerCase();
+ rm.onclick = () => { pushUndo(); st.outfit = st.outfit.filter(q => q.id !== p.id); selPiece = st.outfit.length ? st.outfit[st.outfit.length - 1].id : null; clothesChange(); };
+ row.appendChild(rm); box.appendChild(row);
+}
+$('#saveOutfit').onsubmit = e => {
+ e.preventDefault(); const name = $('#outfitName').value.trim().slice(0, 30);
+ if (!name) { toast('Name the outfit first'); return; }
+ if (!st.outfit.length) { toast('Add a piece first'); return; }
+ st.saved[name] = st.outfit.map(({ id, ...q }) => structuredClone(q)); lastOutfit = name; $('#outfitName').value = ''; renderClothesUI(); save(); toast('Saved "' + name + '"');
+};
+$('#delOutfit').onclick = () => { if (lastOutfit) { delete st.saved[lastOutfit]; toast('Deleted "' + lastOutfit + '"'); lastOutfit = null; renderClothesUI(); save(); } };
+
 // ---------- snapshot ----------
 let dl = null;
 if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(x => { dl = x; }).catch(() => {});
@@ -677,7 +948,7 @@ makeGrid(); shapeBody(); applyLight();
 camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix();
 controls.target.set(0, D.H * .5, 0);
 camera.position.set(D.H * .6, D.H * .6, D.H * 2.4);
-frame(); syncBody(); renderPoseUI();
+frame(); syncBody(); renderPoseUI(); renderClothesUI();
 loadPill.remove();
 setTimeout(hideHint, 7000);
 window.__ready = true;
