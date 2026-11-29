@@ -43,6 +43,10 @@ button:active{transform:scale(.97)}
 .pill{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 2px 10px #0002}
 #comp{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #tag{left:12px;top:12px;font-weight:600;display:none}
+#ref{position:absolute;right:12px;top:12px;width:30%;max-width:180px;border-radius:12px;overflow:hidden;border:1px solid var(--line);box-shadow:0 2px 10px #0003;background:var(--panel)}
+#ref img{display:block;width:100%;height:auto}
+#ref button{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;display:grid;place-items:center}
+#ref button span{width:26px;height:26px;border-radius:50%;background:#000a;color:#fff;font-size:16px;line-height:26px;text-align:center}
 #app.loading .pane,#app.loading #hint{visibility:hidden}
 #app.loading #panel::after{content:"Loading body…";display:block;padding:24px 0;color:var(--muted);text-align:center}
 #loading{left:50%;top:45%;transform:translateX(-50%);font-weight:600}
@@ -114,6 +118,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   <canvas id="c" aria-label="Posable figure. Drag to orbit, pinch to zoom, tap a body part to select it."></canvas>
   <svg id="comp" aria-hidden="true"></svg>
   <div id="tag" class="pill"></div>
+  <div id="ref" hidden><img alt="Your reference photo"><button aria-label="Hide photo"><span>×</span></button></div>
   <div id="toast" class="pill" role="status"></div>
   <div id="hint" class="pill">Tap a body part to pose it</div>
   <div id="loading" class="pill">Loading body…</div>
@@ -153,6 +158,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 
   <div class="pane" id="p-pose" hidden>
    <div class="group"><h2>Start from a pose</h2><div id="presets"></div></div>
+   <div class="group"><h2>Copy a photo</h2><button class="btn" id="photoBtn">Pose from photo</button><input type="file" id="photoIn" accept="image/*" hidden><p class="note">Pick a photo of one person with their whole body in view. The photo never leaves your phone.</p></div>
    <div class="group"><h2>Body part</h2>
     <div class="chips" id="groups"></div>
     <div class="chips" id="parts" style="margin-top:8px"></div>
@@ -500,11 +506,10 @@ function colorize() {
 
 const _zAxis = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XZY');
 let clothT = 0;
-function applyPose() {
- const hasSkirt = st.outfit && st.outfit.some(q => ['skirt', 'dress'].includes(TYPES[q.type].kind)), key = JSON.stringify([st.pose.hipL, st.pose.hipR]);
+function poseBones(P, hasSkirt) {
  bones.forEach((b, i) => b.quaternion.copy(restQ[i]));
  for (const j of ALLJ) {
-  const v = st.pose[j] || [0, 0, 0, 0], c = CH[typeOf(j)], s = sideOf(j), sd = s === 'R' ? -1 : 1;
+  const v = P[j] || [0, 0, 0, 0], c = CH[typeOf(j)], s = sideOf(j), sd = s === 'R' ? -1 : 1;
   let x = c[0] ? rad(v[0] * c[0][3]) : 0, y = c[1] ? rad((v[1] || 0) * c[1][3] * sd) : 0, z = c[2] ? rad((v[2] || 0) * c[2][3] * sd) : 0;
   if (typeOf(j) === 'shoulder' && hasSkirt) z += rad(7) * sd; // hands rest outside a skirt instead of inside it
   for (const [b, f] of boneList(j)) {
@@ -514,10 +519,14 @@ function applyPose() {
    _e.set(x * f, y * f, z * f); bones[b].quaternion.multiply(_q.setFromEuler(_e));
   }
   if (typeOf(j) === 'wrist') {
-   const curl = (v[3] || 0) / 100, shp = HAND_SHAPES[st.pose['hand' + s]];
+   const curl = (v[3] || 0) / 100, shp = HAND_SHAPES[P['hand' + s]];
    for (const [b, fs, f, k] of FINGERS) if (fs === s) { const c = shp ? shp[f - 1] : curl; if (f === 1) _e.set(0, 0, rad(c * [30, 40, 40][k - 1] * (s === 'L' ? 1 : -1))); else _e.set(rad(c * [65, 85, 60][k - 1] * CURL), 0, 0); bones[b].quaternion.copy(restQ[b]).multiply(_q.setFromEuler(_e)); }
   }
  }
+}
+function applyPose() {
+ const hasSkirt = st.outfit && st.outfit.some(q => ['skirt', 'dress'].includes(TYPES[q.type].kind));
+ poseBones(st.pose, hasSkirt);
  if (hasSkirt) { for (const m of garments) if (m.geometry.userData.skirt) clothSim(m, false, true); clearTimeout(clothT); clothT = setTimeout(() => { for (const m of garments) if (m.geometry.userData.skirt) clothSim(m); render(); }, 160); }
  fig.rotation.y = rad(st.view.turn); fig.position.y = -D.min; fig.position.x = curPos.x; fig.position.z = curPos.z; guide.position.x = curPos.x; guide.position.z = curPos.z;
  fig.updateMatrixWorld(true);
@@ -672,7 +681,7 @@ function select(n, fromTap) {
  $('#tag').style.display = n ? 'block' : 'none'; $('#tag').textContent = n ? nice(n) : '';
  colorize(); renderPoseUI();
 }
-function setPose(p, msg) { pushUndo(); st.pose = structuredClone(p); if (PRESETS[msg] || msg === 'Pose reset') { st.view.lock = !p._air; $('#lock').checked = st.view.lock; } delete st.pose._air; applyPose(); frame(); renderPoseUI(); save(); if (msg) toast(msg); }
+function setPose(p, msg) { pushUndo(); st.pose = structuredClone(p); if (PRESETS[msg] || msg === 'Pose reset' || msg === 'Pose from photo') { st.view.lock = !p._air; $('#lock').checked = st.view.lock; } delete st.pose._air; applyPose(); frame(); renderPoseUI(); save(); if (msg) toast(msg); }
 function renderPoseUI() {
  { const box = $('#presets'); box.innerHTML = ''; for (const [label, keys] of POSE_ROWS) { const n = document.createElement('p'); n.className = 'note'; n.textContent = label; const row = document.createElement('div'); row.className = 'chips'; box.append(n, row); chips(row, keys.map(k => [k, k]), () => false, k => setPose(PRESETS[k], k)); } }
  chips($('#groups'), GROUPS.map((g, i) => [g[0], i]), i => i === curGroup, i => { curGroup = i; select(GROUPS[i][1][0]); });
@@ -1565,6 +1574,86 @@ function otsShot() {
  controls.target.copy(other).add(new THREE.Vector3(0, -h * .9, 0)).lerp(a, .25); controls.update(); render();
 }
 
+// ---------- pose from a photo: MediaPipe finds 3D body points, then the rig is fitted to match them ----------
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/';
+let mpPose = null;
+function loadScript(src) { return new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.crossOrigin = 'anonymous'; e.onload = ok; e.onerror = no; document.head.appendChild(e); }); }
+async function detectPose(img) {
+ if (!mpPose) {
+  await loadScript(MP + 'pose.js');
+  mpPose = new window.Pose({ locateFile: f => MP + f });
+  mpPose.setOptions({ modelComplexity: 1, smoothLandmarks: false, enableSegmentation: false, minDetectionConfidence: .4 });
+  await mpPose.initialize();
+ }
+ mpPose.reset();
+ return new Promise(ok => { mpPose.onResults(r => ok(r.poseWorldLandmarks || null)); mpPose.send({ image: img }); });
+}
+// MediaPipe: x to the person's left, y down, z away from the camera. Ours: x to the figure's left, y up, z toward the camera.
+const lmv = (L, i) => new THREE.Vector3(L[i].x, -L[i].y, -L[i].z);
+function fitPhoto(L) {
+ const T = {}, mid = (a, b) => a.clone().add(b).multiplyScalar(.5), dir = (a, b) => b.clone().sub(a).normalize();
+ const sh = { L: lmv(L, 11), R: lmv(L, 12) }, el = { L: lmv(L, 13), R: lmv(L, 14) }, wr = { L: lmv(L, 15), R: lmv(L, 16) };
+ const hp = { L: lmv(L, 23), R: lmv(L, 24) }, kn = { L: lmv(L, 25), R: lmv(L, 26) }, an = { L: lmv(L, 27), R: lmv(L, 28) }, he = { L: lmv(L, 29), R: lmv(L, 30) }, to = { L: lmv(L, 31), R: lmv(L, 32) };
+ const ear = mid(lmv(L, 7), lmv(L, 8)), nose = lmv(L, 0), shM = mid(sh.L, sh.R), hpM = mid(hp.L, hp.R);
+ T.torso = dir(hpM, shM); T.hips = dir(hp.R, hp.L); T.shl = dir(sh.R, sh.L); T.neck = dir(shM, ear); T.face = dir(ear, nose);
+ for (const s of ['L', 'R']) { T['ua' + s] = dir(sh[s], el[s]); T['fa' + s] = dir(el[s], wr[s]); T['th' + s] = dir(hp[s], kn[s]); T['sn' + s] = dir(kn[s], an[s]); T['ft' + s] = dir(he[s], to[s]); }
+ const vis = i => (L[i].visibility ?? 1) > .35, W = { torso: 3, hips: 2, shl: 2, neck: 1, face: vis(0) ? 1 : 0 };
+ for (const s of ['L', 'R']) { const o = s === 'L' ? 0 : 1; W['ua' + s] = 1.5; W['fa' + s] = vis(15 + o) ? 1 : .2; W['th' + s] = 1.5; W['sn' + s] = vis(27 + o) ? 1 : .2; W['ft' + s] = vis(31 + o) ? .5 : 0; }
+ // model directions straight from the bones
+ const keepR = fig.rotation.y, keepP = fig.position.clone(); fig.rotation.y = 0; fig.position.set(0, 0, 0);
+ const hasSkirt = st.outfit.some(q => ['skirt', 'dress'].includes(TYPES[q.type].kind)), P = { ...Object.fromEntries(Object.entries(st.pose).filter(([k]) => k.startsWith('hand'))) };
+ const bp = n => new THREE.Vector3().setFromMatrixPosition(bones[BI[n]].matrixWorld), by = n => new THREE.Vector3().setFromMatrixColumn(bones[BI[n]].matrixWorld, 1).normalize(), bz = n => new THREE.Vector3().setFromMatrixColumn(bones[BI[n]].matrixWorld, 2).normalize();
+ const model = () => {
+  poseBones(P, hasSkirt); fig.updateMatrixWorld(true);
+  const S = { L: bp('upperarm01.L'), R: bp('upperarm01.R') }, H2 = { L: bp('upperleg01.L'), R: bp('upperleg01.R') }, m = {};
+  const shM2 = S.L.clone().add(S.R).multiplyScalar(.5), hpM2 = H2.L.clone().add(H2.R).multiplyScalar(.5);
+  m.torso = dir(hpM2, shM2); m.hips = dir(H2.R, H2.L); m.shl = dir(S.R, S.L); m.neck = dir(shM2, bp('head')); m.face = bz('head');
+  for (const s of ['L', 'R']) { const e2 = bp('lowerarm01.' + s), w2 = bp('wrist.' + s), k2 = bp('lowerleg01.' + s), a2 = bp('foot.' + s); m['ua' + s] = dir(S[s], e2); m['fa' + s] = dir(e2, w2); m['th' + s] = dir(H2[s], k2); m['sn' + s] = dir(k2, a2); m['ft' + s] = by('foot.' + s); }
+  return m;
+ };
+ // the face points down a little from the ears in a neutral head, so compare with the model's own neutral offset
+ const err = () => { const m = model(); let e = 0; for (const k in W) if (W[k]) e += W[k] * m[k].distanceToSquared(T[k]); return e; };
+ const J = ['hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'elbowL', 'shoulderR', 'elbowR', 'hipL', 'kneeL', 'hipR', 'kneeR', 'ankleL', 'ankleR'];
+ const chans = j => CH[typeOf(j)].map((c, i) => c && i < 3 ? [i, c[1], c[2]] : null).filter(Boolean);
+ const get = (j, i) => (P[j] || [0, 0, 0, 0])[i] || 0, set = (j, i, v) => { const a = P[j] || (P[j] = [0, 0, 0, 0]); a[i] = v; };
+ // coarse search for the big rotations first (whole body, then arms and legs), so the fit doesn't get stuck
+ let best = err();
+ const grid = (j, A, B, step) => { const [ia, a0, a1] = A, [ib, b0, b1] = B; let bv = [get(j, ia), get(j, ib)];
+  for (let a = a0; a <= a1; a += step) for (let b = b0; b <= b1; b += step) { set(j, ia, a); set(j, ib, b); const e = err(); if (e < best) { best = e; bv = [a, b]; } }
+  set(j, ia, bv[0]); set(j, ib, bv[1]); best = err(); };
+ const ch = j => chans(j);
+ grid('hips', ch('hips')[0], ch('hips')[1], 30);
+ for (const s of ['L', 'R']) { grid('shoulder' + s, ch('shoulder' + s)[0], ch('shoulder' + s)[2], 30); grid('hip' + s, ch('hip' + s)[0], ch('hip' + s)[2], 20); }
+ // then refine every channel with shrinking steps
+ for (const step of [16, 8, 4, 2, 1]) for (let sweep = 0; sweep < 2; sweep++) for (const j of J) for (const [i, lo, hi] of chans(j)) {
+  for (const dv of [step, -step]) { let moved = true; while (moved) { moved = false; const v0 = get(j, i), v1 = clamp(v0 + dv, lo, hi); if (v1 === v0) break; set(j, i, v1); const e = err(); if (e < best - 1e-6) { best = e; moved = true; } else set(j, i, v0); } }
+ }
+ { const m = model(); window.__lastFit = Object.fromEntries(Object.keys(W).map(k => [k, Math.round(THREE.MathUtils.radToDeg(m[k].angleTo(T[k])))])); }
+ fig.rotation.y = keepR; fig.position.copy(keepP);
+ for (const j of Object.keys(P)) if (Array.isArray(P[j])) P[j] = P[j].map(v => Math.round(v));
+ // feet stay on the floor unless both are clearly off it (jumping, flying)
+ const low = Math.min(an.L.y, an.R.y), hpy = hpM.y, legLen = hp.L.distanceTo(kn.L) + kn.L.distanceTo(an.L);
+ if (hpy - low < legLen * .45) P._air = true;
+ return { pose: P, err: best };
+}
+const refBox = $('#ref'); refBox.querySelector('button').onclick = () => { refBox.hidden = true; };
+$('#photoBtn').onclick = () => $('#photoIn').click();
+$('#photoIn').onchange = async e => {
+ const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+ const url = URL.createObjectURL(f), img = new Image(); img.src = url;
+ try { await img.decode(); } catch (err) { toast('Could not open that photo'); return; }
+ const btn = $('#photoBtn'); btn.disabled = true; btn.textContent = mpPose ? 'Reading the pose…' : 'Loading pose reader…';
+ try {
+  const L = await detectPose(img);
+  if (!L) { toast('No person found. Try a full-body photo.'); return; }
+  btn.textContent = 'Matching the pose…'; await new Promise(r => setTimeout(r, 30));
+  const { pose } = fitPhoto(L);
+  setPose(pose, 'Pose from photo'); renderPoseUI(); save();
+  refBox.querySelector('img').src = url; refBox.hidden = false;
+ } catch (err) { console.error(err); toast('The pose reader could not load. Check your connection.'); }
+ finally { btn.disabled = false; btn.textContent = 'Pose from photo'; }
+};
+
 // ---------- start ----------
 makeGrid(); shapeBody(); applyLight(); bakeOthers(); syncCastUI();
 camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix();
@@ -1582,6 +1671,7 @@ if (/[?&]qa\b/.test(location.search)) {
   pose(name) { setPose(PRESETS[name], name); },
   raw(p) { st.pose = p; applyPose(); },
   shape() { shapeBody(); },
+  dirs() { fig.updateMatrixWorld(true); const bp = n => new THREE.Vector3().setFromMatrixPosition(bones[BI[n]].matrixWorld), o = {}; for (const [k, a, b] of [['uaL','upperarm01.L','lowerarm01.L'],['faL','lowerarm01.L','wrist.L'],['uaR','upperarm01.R','lowerarm01.R'],['faR','lowerarm01.R','wrist.R'],['thL','upperleg01.L','lowerleg01.L'],['snL','lowerleg01.L','foot.L'],['thR','upperleg01.R','lowerleg01.R'],['snR','lowerleg01.R','foot.R'],['torso','spine05','neck01']]) o[k] = bp(b).sub(bp(a)).normalize().toArray(); return o; },
   simMs(q) { const m = garments.find(g => g.geometry.userData.skirt); if (!m) return -1; const t = performance.now(); clothSim(m, true, q); return Math.round(performance.now() - t); },
   settle() { clearTimeout(clothT); for (const m of garments) if (m.geometry.userData.skirt) clothSim(m, true); render(); },
   vis(b) { mesh.visible = b; render(); },

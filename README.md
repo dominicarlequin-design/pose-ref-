@@ -12,7 +12,9 @@ A posable 3D mannequin for drawing reference. It works on iPhone, iPad and deskt
   - Frames for a comic page, a wide panel and a tall panel.
   - Action poses: Fight stance, Punch, Kick, Jump, Hero landing, Flying, Falling and Pointing. Hand shapes (fist, open, point, grip, peace, relaxed) for each hand.
   - Ink (black outlines with two-tone shading) and Line art (outlines on white) styles for tracing.
-  - Up to 4 characters, each with their own body, face, pose and outfit. Tap a figure to edit it and place it with the Left/right and Back/front sliders.
+  - Up to 4 characters, each with their own body, face, pose and outfit. Tap any part of any figure to pose it, and place each one with the Left/right and Back/front sliders.
+- **Pose from photo:** pick a full-body photo and the figure copies the pose (MediaPipe Pose, runs on your phone; the photo is not uploaded). The photo stays in the corner for comparison.
+- **Cloth:** skirts and dresses hang from the waist and drape over the legs and seat in any pose.
 - **Save PNG:** downloads the current view as an image.
 
 Your last body, pose and view settings are saved in your browser.
