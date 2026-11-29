@@ -1246,7 +1246,21 @@ function clothSim(m, force, quick) {
   for (const [a, b, r0, r1] of [[hp, kn, R3[0] + pad, R3[1] + pad], [kn, an, R3[1] + pad, R3[2] + pad]]) { const ab = b.clone().sub(a); CP.push(a.x, a.y, a.z, ab.x, ab.y, ab.z, ab.lengthSq(), r0, r1); }
  }
  { const [ra, rb, rs] = u.legR.seat, a = [0, 0, 0], b = [0, 0, 0]; xf(M[0], ra[0], ra[1], ra[2], 1, a); xf(M[0], rb[0], rb[1], rb[2], 1, b); const sr = rs + u.off + R.H * .003; CP.push(a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2], (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2, sr, sr); }
- const NC = CP.length / 9;
+ const NC = CP.length / 9, OUTC = new Float32Array(n * NC * 3);
+ { const legs = [['L', 1], ['R', 2]];
+   for (let li = 0; li < 2; li++) {
+    const [sd, mi] = legs[li], h0 = jointPos(`upperleg01.${sd}____head`), k0 = jointPos(`lowerleg01.${sd}____head`), a0 = jointPos(`foot.${sd}____head`), e = M[mi];
+    for (let seg = 0; seg < 2; seg++) {
+     const p0 = seg ? k0 : h0, ab = (seg ? a0 : k0).clone().sub(p0), ci = li * 2 + seg;
+     for (let v = 0; v < n; v++) {
+      let px = rest[v * 3] - p0.x, py = rest[v * 3 + 1] - p0.y, pz = rest[v * 3 + 2] - p0.z; const t = (px * ab.x + py * ab.y + pz * ab.z) / ab.lengthSq(); px -= ab.x * t; py -= ab.y * t; pz -= ab.z * t;
+      let ox = e[0] * px + e[4] * py + e[8] * pz, oy = e[1] * px + e[5] * py + e[9] * pz, oz = e[2] * px + e[6] * py + e[10] * pz; const l = Math.hypot(ox, oy, oz) || 1;
+      OUTC[(v * NC + ci) * 3] = ox / l; OUTC[(v * NC + ci) * 3 + 1] = oy / l; OUTC[(v * NC + ci) * 3 + 2] = oz / l;
+     }
+    }
+   }
+   for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) OUTC[(v * NC + 4) * 3 + k] = OUT[v * 3 + k];
+ }
  // constraints, built once per skirt: rings keep their length, verticals and diagonals resist stretch, skip-one links resist bending
  if (!u.C) {
   const dist = (a, b) => Math.hypot(rest[a * 3] - rest[b * 3], rest[a * 3 + 1] - rest[b * 3 + 1], rest[a * 3 + 2] - rest[b * 3 + 2]), L = [];
@@ -1264,10 +1278,16 @@ function clothSim(m, force, quick) {
   const o = ci * 9, px = X[v * 3] - CP[o], py = X[v * 3 + 1] - CP[o + 1], pz = X[v * 3 + 2] - CP[o + 2], ax = CP[o + 3], ay = CP[o + 4], az = CP[o + 5];
   const t = clamp((px * ax + py * ay + pz * az) / CP[o + 6], 0, 1), rr = CP[o + 7] + (CP[o + 8] - CP[o + 7]) * t;
   const dx = px - ax * t, dy = py - ay * t, dz = pz - az * t, dl = Math.hypot(dx, dy, dz); if (dl >= rr) return false; if (!push) return true;
-  if (!entering && dl > 1e-6) { const f = (rr - dl) / dl; X[v * 3] += dx * f; X[v * 3 + 1] += dy * f; X[v * 3 + 2] += dz * f; return true; }
+  if (!entering) {
+   // came from outside: go back out on the side it came from (no tunneling through a leg)
+   const qx = Xp[v * 3] - CP[o], qy = Xp[v * 3 + 1] - CP[o + 1], qz = Xp[v * 3 + 2] - CP[o + 2], tq = clamp((qx * ax + qy * ay + qz * az) / CP[o + 6], 0, 1);
+   let sx = qx - ax * tq, sy = qy - ay * tq, sz = qz - az * tq, sl = Math.hypot(sx, sy, sz);
+   if (sl < 1e-6) { sx = dx; sy = dy; sz = dz; sl = dl || 1e-6; }
+   const f = rr / sl; X[v * 3] = CP[o] + ax * t + sx * f; X[v * 3 + 1] = CP[o + 1] + ay * t + sy * f; X[v * 3 + 2] = CP[o + 2] + az * t + sz * f; return true;
+  }
   // started inside: leave along "out" (or up, when "out" runs along the leg)
   const il = 1 / Math.sqrt(CP[o + 6]), nx = ax * il, ny = ay * il, nz = az * il;
-  let ox = OUT[v * 3], oy = OUT[v * 3 + 1], oz = OUT[v * 3 + 2], od = ox * nx + oy * ny + oz * nz; ox -= nx * od; oy -= ny * od; oz -= nz * od;
+  let ox = OUTC[(v * NC + ci) * 3], oy = OUTC[(v * NC + ci) * 3 + 1], oz = OUTC[(v * NC + ci) * 3 + 2], od = ox * nx + oy * ny + oz * nz; ox -= nx * od; oy -= ny * od; oz -= nz * od;
   let ol = Math.hypot(ox, oy, oz); if (ol < .35) { ox = -nx * ny; oy = 1 - ny * ny; oz = -nz * ny; ol = Math.hypot(ox, oy, oz); }
   if (ol < 1e-6) return true; ox /= ol; oy /= ol; oz /= ol;
   const bq = dx * ox + dy * oy + dz * oz, s = -bq + Math.sqrt(Math.max(0, bq * bq - (dl * dl - rr * rr)));
