@@ -128,6 +128,12 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   </div></div>
 
   <div class="pane" id="p-body">
+   <div class="group"><h2>Characters</h2>
+    <div class="chips" id="castChips"></div>
+    <div id="castPlace"></div>
+    <p class="note" id="castNote"></p>
+    <div class="row" id="castRow"><button class="link" id="castRemove">Remove this character</button></div>
+   </div>
    <div class="group"><h2>Age</h2>
     <div class="chips" id="ageChips"></div>
     <div id="ageSl"></div>
@@ -146,7 +152,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   </div>
 
   <div class="pane" id="p-pose" hidden>
-   <div class="group"><h2>Start from a pose</h2><div class="chips" id="presets"></div></div>
+   <div class="group"><h2>Start from a pose</h2><div id="presets"></div></div>
    <div class="group"><h2>Body part</h2>
     <div class="chips" id="groups"></div>
     <div class="chips" id="parts" style="margin-top:8px"></div>
@@ -169,7 +175,12 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   </div>
 
   <div class="pane" id="p-view" hidden>
-   <details class="fg vg" open><summary>Camera<small></small></summary>
+   <details class="fg vg" open><summary>Comic shots<small></small></summary>
+    <div class="chips" id="shots"></div>
+    <div id="rollSl"></div>
+    <p class="note">Shots keep your current angle. Dutch tilt rolls the camera for tension.</p>
+   </details>
+   <details class="fg vg"><summary>Camera<small></small></summary>
     <p class="note">Angle</p><div class="chips" id="angles"></div>
     <p class="note">Height</p><div class="chips" id="heights"></div>
     <div id="turnSl"></div>
@@ -288,12 +299,26 @@ const PRESETS = {
  Crawl: { hips:[90,0,0], neck:[-45,0,0], head:[-15,0,0], ...both('shoulder', [90,0,0]), ...both('wrist', [-60,0,0,0]), ...both('hip', [90,0,0]), ...both('knee', [90,0,0]), ...both('ankle', [60,0,0]) },
  Reach: { spine:[-8,0,-6], neck:[-20,0,0], shoulderL:[170,0,8], elbowL:[10,0,0], shoulderR:[0,0,8], elbowR:[15,0,0], ...both('wrist', [0,0,0,25]) },
  'T-pose': { ...both('shoulder', [0,0,90]) },
+ 'Fight stance': { hips:[0,-25,0], spine:[5,0,0], chest:[0,10,0], neck:[5,10,0], shoulderL:[45,0,25], elbowL:[115,0,0], shoulderR:[35,0,30], elbowR:[125,0,0], handL:'fist', handR:'fist', hipL:[20,0,10], kneeL:[25,0,0], hipR:[-15,0,10], kneeR:[20,0,0], ankleR:[15,0,0] },
+ Punch: { hips:[0,-15,0], spine:[5,-10,0], chest:[0,-25,0], neck:[0,15,0], shoulderR:[85,0,8], elbowR:[5,0,0], shoulderL:[40,0,25], elbowL:[125,0,0], handL:'fist', handR:'fist', hipL:[25,0,5], kneeL:[25,0,0], hipR:[-20,0,5], kneeR:[10,0,0], ankleR:[20,0,0] },
+ Kick: { spine:[-12,0,0], neck:[10,0,0], hipR:[95,0,0], kneeR:[10,0,0], ankleR:[-15,0,0], hipL:[-5,0,0], kneeL:[12,0,0], shoulderL:[30,0,40], elbowL:[90,0,0], shoulderR:[-20,0,40], elbowR:[60,0,0], handL:'fist', handR:'fist' },
+ Jump: { _air:true, spine:[10,0,0], shoulderL:[160,0,20], shoulderR:[160,0,20], ...both('elbow', [10,0,0]), handL:'open', handR:'open', hipL:[70,0,5], kneeL:[110,0,0], hipR:[25,0,5], kneeR:[90,0,0], ...both('ankle', [40,0,0]) },
+ 'Hero landing': { hips:[30,0,0], spine:[25,0,0], neck:[-40,0,0], hipR:[105,0,12], kneeR:[135,0,0], ankleR:[-15,0,0], hipL:[20,0,20], kneeL:[115,0,0], ankleL:[55,0,0], shoulderR:[75,0,12], elbowR:[8,0,0], handR:'fist', shoulderL:[-25,0,55], elbowL:[15,0,0], handL:'open' },
+ Flying: { _air:true, hips:[90,0,0], neck:[-65,0,0], shoulderR:[170,0,5], elbowR:[0,0,0], handR:'fist', shoulderL:[0,0,12], elbowL:[5,0,0], handL:'relaxed', kneeR:[35,0,0], ...both('ankle', [45,0,0]) },
+ Falling: { _air:true, hips:[-30,0,15], spine:[-15,0,0], neck:[-20,0,0], shoulderL:[120,0,60], shoulderR:[100,0,80], ...both('elbow', [40,0,0]), handL:'open', handR:'open', hipL:[50,0,10], kneeL:[70,0,0], hipR:[10,0,20], kneeR:[30,0,0] },
+ Pointing: { chest:[0,-10,0], neck:[0,-15,0], shoulderR:[85,0,10], elbowR:[5,0,0], handR:'point', shoulderL:[0,0,8], elbowL:[15,0,0], handL:'relaxed', hipL:[0,0,4], kneeR:[10,0,0] },
 };
+const POSE_ROWS = [['Everyday', ['Stand','Relaxed','Walk','Run','Sit','Kneel','Crawl','Reach','T-pose']], ['Action', ['Fight stance','Punch','Kick','Jump','Hero landing','Flying','Falling','Pointing']]];
+// hand shapes: how far each finger curls, thumb to pinky (0 straight, 1 fully curled)
+const HAND_SHAPES = { relaxed:[.25, .3, .35, .4, .45], fist:[.9, 1, 1, 1, 1], open:[0, 0, 0, 0, 0], point:[.85, 0, 1, 1, 1], grip:[.55, .62, .62, .62, .62], peace:[.9, 0, 0, 1, 1] };
 
 const KEY = 'poseref-v2';
-const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5, butt:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false }, outfit: [], saved: {}, face: {}, faceShape: 'none', skin: null, eye: '#5A3A22' };
+const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5, butt:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false, roll:0 }, outfit: [], saved: {}, face: {}, faceShape: 'none', skin: null, eye: '#5A3A22' };
 let st = structuredClone(DEF);
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view }, outfit: s.outfit || [], saved: s.saved || {}, face: s.face || {}, faceShape: s.faceShape || 'none', skin: s.skin || null, eye: s.eye || '#5A3A22' }; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view }, outfit: s.outfit || [], saved: s.saved || {}, face: s.face || {}, faceShape: s.faceShape || 'none', skin: s.skin || null, eye: s.eye || '#5A3A22', cast: s.cast, active: s.active }; } catch (e) {}
+if (!Array.isArray(st.cast) || !st.cast.length) { st.cast = [{ name:'A', x:0, z:0 }]; st.active = 0; }
+st.active = Math.max(0, Math.min(st.cast.length - 1, st.active | 0));
+let curPos = { x: st.cast[st.active].x || 0, z: st.cast[st.active].z || 0 };
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }, 300); };
 
 // ---------- scene ----------
@@ -327,14 +352,28 @@ geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.fro
 const toonMap = new THREE.DataTexture(new Uint8Array([70, 150, 255]), 3, 1, THREE.RedFormat);
 toonMap.minFilter = toonMap.magFilter = THREE.NearestFilter; toonMap.needsUpdate = true;
 let mat = null;
+// ink outlines: a slightly inflated back-face copy of each mesh, drawn black (works on skinned and baked meshes)
+const OL = { uOW:{ value:.003 } };
+let bodyOL = null, garmentOL = [];
+const castGroup = new THREE.Group();
+function outlineMat() {
+ const m = new THREE.MeshBasicMaterial({ color:0x141416, side:THREE.BackSide });
+ m.onBeforeCompile = sh => { sh.uniforms.uOW = OL.uOW; sh.vertexShader = 'uniform float uOW;\n' + sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_SKINNING\n transformed += normalize(objectNormal) * uOW;\n#else\n transformed += normalize(normal) * uOW;\n#endif'); };
+ m.customProgramCacheKey = () => 'outline'; return m;
+}
+const inked = () => st.view.style === 'ink' || st.view.style === 'line';
+const inkMap = new THREE.DataTexture(new Uint8Array([120, 255]), 2, 1, THREE.RedFormat); inkMap.minFilter = inkMap.magFilter = THREE.NearestFilter; inkMap.needsUpdate = true;
 const CU = { uSpacing:{ value:.035 }, uContour:{ value:0 } };
 function makeMat() {
  if (mat) mat.dispose();
  const s = st.view.style;
  mat = s === 'silhouette' ? new THREE.MeshBasicMaterial({ vertexColors:true })
   : s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap })
+  : s === 'ink' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:inkMap })
+  : s === 'line' ? new THREE.MeshBasicMaterial({ vertexColors:true })
   : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.62, metalness:0 });
- if (s !== 'silhouette') patchMat(mat);
+ if (s !== 'silhouette' && s !== 'line') patchMat(mat);
+ if (bodyOL) bodyOL.visible = inked();
  if (mesh) mesh.material = mat;
 }
 const bones = META.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.rotation.order = 'XZY'; return o; });
@@ -344,7 +383,8 @@ makeMat();
 mesh.castShadow = true; mesh.frustumCulled = false;
 META.bones.forEach((b, i) => { if (b.parent < 0) mesh.add(bones[i]); });
 const skeleton = new THREE.Skeleton(bones);
-const fig = new THREE.Group(); fig.add(mesh); scene.add(fig);
+bodyOL = new THREE.SkinnedMesh(geo, outlineMat()); bodyOL.frustumCulled = false;
+const fig = new THREE.Group(); fig.add(mesh); fig.add(bodyOL); scene.add(fig);
 const restQ = bones.map(() => new THREE.Quaternion());
 const elbowFix = { L:new THREE.Quaternion(), R:new THREE.Quaternion() };
 let armA = { L:0, R:0 }, D = { H:1.7, heads:7.5 }, sel = null, bound = false;
@@ -410,14 +450,14 @@ function shapeBody() {
   const m = W[boneList(j)[0][0]].elements; _h.set(m[12], m[13], m[14]); _y.set(m[4], m[5], m[6]); CONT[v] = _p.fromArray(POS, v * 3).sub(_h).dot(_y);
  }
  geo.attributes.contour.needsUpdate = true;
- const keepRot = fig.rotation.y, keepY = fig.position.y; fig.rotation.y = 0; fig.position.y = 0;
+ const keepRot = fig.rotation.y, keepP = fig.position.clone(); fig.rotation.y = 0; fig.position.set(0, 0, 0);
  META.bones.forEach((b, i) => {
   const local = b.parent >= 0 ? W[b.parent].clone().invert().multiply(W[i]) : W[i];
   const sc = new THREE.Vector3(); local.decompose(bones[i].position, restQ[i], sc); bones[i].quaternion.copy(restQ[i]);
  });
  fig.updateMatrixWorld(true);
- if (!bound) { mesh.bind(skeleton); bound = true; } else { skeleton.calculateInverses(); mesh.bindMatrix.copy(mesh.matrixWorld); mesh.bindMatrixInverse.copy(mesh.matrixWorld).invert(); }
- fig.rotation.y = keepRot; fig.position.y = keepY;
+ if (!bound) { mesh.bind(skeleton); bodyOL.bind(skeleton, mesh.bindMatrix); bodyOL.visible = inked(); bound = true; } else { skeleton.calculateInverses(); mesh.bindMatrix.copy(mesh.matrixWorld); mesh.bindMatrixInverse.copy(mesh.matrixWorld).invert(); bodyOL.bindMatrix.copy(mesh.bindMatrix); bodyOL.bindMatrixInverse.copy(mesh.bindMatrixInverse); }
+ fig.rotation.y = keepRot; fig.position.copy(keepP);
  // the model's rest elbows are bent; find the rotation that straightens each forearm
  for (const s of ['L', 'R']) {
   const u = jointPos(`upperarm02.${s}____tail`).sub(jointPos(`upperarm01.${s}____head`)).normalize();
@@ -450,7 +490,8 @@ function eyeZones() {
 }
 function colorize() {
  const silo = st.view.style === 'silhouette';
- const skin = new THREE.Color(silo ? css('--ink') : (st.skin || css('--skin'))), eye = new THREE.Color(silo ? css('--ink') : css('--eye')), iris = new THREE.Color(silo ? css('--ink') : st.eye), pupil = new THREE.Color(silo ? css('--ink') : '#151417'), hi = new THREE.Color(css('--accent'));
+ const lineArt = st.view.style === 'line';
+ const skin = new THREE.Color(lineArt ? '#FFFFFF' : silo ? css('--ink') : (st.skin || css('--skin'))), eye = new THREE.Color(silo ? css('--ink') : css('--eye')), iris = new THREE.Color(silo ? css('--ink') : lineArt ? '#FFFFFF' : st.eye), pupil = new THREE.Color(silo ? css('--ink') : lineArt ? '#FFFFFF' : '#151417'), hi = new THREE.Color(css('--accent'));
  const sj = sel ? ALLJ.indexOf(sel) : -1;
  for (let v = 0; v < N; v++) { const c = VJ[v] === sj ? hi : EYE[v] ? (EZ[v] === 2 ? pupil : EZ[v] === 1 ? iris : eye) : skin; c.toArray(COL, v * 3); }
  geo.attributes.color.needsUpdate = true; render();
@@ -474,11 +515,11 @@ function applyPose() {
    _e.set(x * f, y * f, z * f); bones[b].quaternion.multiply(_q.setFromEuler(_e));
   }
   if (typeOf(j) === 'wrist') {
-   const curl = (v[3] || 0) / 100;
-   for (const [b, fs, f, k] of FINGERS) if (fs === s) { const amt = f === 1 ? [0, 25, 35][k - 1] : [65, 85, 60][k - 1]; _e.set(rad(curl * amt * CURL), 0, 0); bones[b].quaternion.copy(restQ[b]).multiply(_q.setFromEuler(_e)); }
+   const curl = (v[3] || 0) / 100, shp = HAND_SHAPES[st.pose['hand' + s]];
+   for (const [b, fs, f, k] of FINGERS) if (fs === s) { const c = shp ? shp[f - 1] : curl; if (f === 1) _e.set(0, 0, rad(c * [30, 40, 40][k - 1] * (s === 'L' ? 1 : -1))); else _e.set(rad(c * [65, 85, 60][k - 1] * CURL), 0, 0); bones[b].quaternion.copy(restQ[b]).multiply(_q.setFromEuler(_e)); }
   }
  }
- fig.rotation.y = rad(st.view.turn); fig.position.y = -D.min;
+ fig.rotation.y = rad(st.view.turn); fig.position.y = -D.min; fig.position.x = curPos.x; fig.position.z = curPos.z; guide.position.x = curPos.x; guide.position.z = curPos.z;
  fig.updateMatrixWorld(true);
  if (st.view.lock) { const b = boxAll(); fig.position.y -= b.min.y; fig.updateMatrixWorld(true); }
  mesh.boundingSphere = null; mesh.boundingBox = null;
@@ -498,8 +539,9 @@ function makeGrid() {
  if (grid) { scene.remove(grid); grid.geometry.dispose(); }
  grid = new THREE.GridHelper(6, 24, css('--grid'), css('--grid')); grid.position.y = .001; grid.visible = st.view.grid; scene.add(grid);
 }
-function frame() {
- const b = boxAll(), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
+function frame(only) {
+ const b = boxAll(); if (!only && castGroup.children.length) b.union(new THREE.Box3().setFromObject(castGroup));
+ const c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
  const dir = camera.position.clone().sub(controls.target).normalize(), dist = (Math.max(z.y, Math.max(z.x, z.z) * .85) * 2.5 + .05) * Math.tan(rad(15)) / Math.tan(rad(camera.fov / 2));
  controls.target.copy(c); camera.position.copy(c).add(dir.multiplyScalar(dist)); controls.update(); render();
 }
@@ -533,7 +575,8 @@ function buildGuide() {
  for (const [name, y] of D.marks) { const sp = textSprite(`${name} ${((H - y) / h).toFixed(1)}`, acc, 12, 'left'); sp.position.set(w + .02, y, 0); guide.add(sp); }
 }
 let raf = 0;
-function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sizeLabels(); guide.rotation.y = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); renderer.render(scene, camera); }); }
+function renderNow() { const rr = rad(st.view.roll || 0); if (rr) camera.rotateZ(rr); OL.uOW.value = camera.position.distanceTo(controls.target) * .0016 * Math.tan(rad(camera.fov / 2)) / Math.tan(rad(15)); renderer.render(scene, camera); if (rr) camera.rotateZ(-rr); }
+function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sizeLabels(); guide.rotation.y = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); renderNow(); }); }
 const stage = $('#stage');
 new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }).observe(stage);
 
@@ -544,8 +587,11 @@ const up = e => {
  pointers = Math.max(0, pointers - 1);
  if (e.type === 'pointerup' && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && performance.now() - down.t < 450) {
   const r = canvas.getBoundingClientRect();
+  const rr = rad(st.view.roll || 0); if (rr) camera.rotateZ(rr); camera.updateMatrixWorld();
   ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
-  const hit = ray.intersectObjects([mesh, ...garments], false)[0];
+  if (rr) { camera.rotateZ(-rr); camera.updateMatrixWorld(); }
+  const hit = ray.intersectObjects([mesh, ...garments, ...castGroup.children.flatMap(g => g.children.filter(o => !o.userData.ol))], false)[0];
+  if (hit && hit.object.parent && hit.object.parent.userData.ci != null) { switchTo(hit.object.parent.userData.ci); down = null; return; }
   if (hit && hit.object.userData.piece && clothesOpen()) { selPiece = hit.object.userData.piece; hideHint(); colorClothes(); renderClothesUI(); }
   else select(hit ? (hit.object.geometry.userData.skirt ? 'hips' : ALLJ[(hit.object.geometry.userData.vj || VJ)[hit.face.a]]) : null, !!hit);
  }
@@ -621,9 +667,9 @@ function select(n, fromTap) {
  $('#tag').style.display = n ? 'block' : 'none'; $('#tag').textContent = n ? nice(n) : '';
  colorize(); renderPoseUI();
 }
-function setPose(p, msg) { pushUndo(); st.pose = structuredClone(p); applyPose(); frame(); renderPoseUI(); save(); if (msg) toast(msg); }
+function setPose(p, msg) { pushUndo(); st.pose = structuredClone(p); if (PRESETS[msg] || msg === 'Pose reset') { st.view.lock = !p._air; $('#lock').checked = st.view.lock; } delete st.pose._air; applyPose(); frame(); renderPoseUI(); save(); if (msg) toast(msg); }
 function renderPoseUI() {
- chips($('#presets'), Object.keys(PRESETS).map(k => [k, k]), () => false, k => setPose(PRESETS[k], k));
+ { const box = $('#presets'); box.innerHTML = ''; for (const [label, keys] of POSE_ROWS) { const n = document.createElement('p'); n.className = 'note'; n.textContent = label; const row = document.createElement('div'); row.className = 'chips'; box.append(n, row); chips(row, keys.map(k => [k, k]), () => false, k => setPose(PRESETS[k], k)); } }
  chips($('#groups'), GROUPS.map((g, i) => [g[0], i]), i => i === curGroup, i => { curGroup = i; select(GROUPS[i][1][0]); });
  chips($('#parts'), GROUPS[curGroup][1].map(n => [sideOf(n) ? NAMES[typeOf(n)][0].toUpperCase() + NAMES[typeOf(n)].slice(1) : NAMES[n], n]), n => n === sel, n => select(n));
  const box = $('#jointBox'); box.innerHTML = '';
@@ -633,17 +679,21 @@ function renderPoseUI() {
  CH[typeOf(sel)].forEach((c, i) => {
   if (!c) return;
   box.appendChild(slider({ label:c[0], min:c[1], max:c[2], value:v[i] || 0, undo:true, fmt:x => Math.round(x) + (i === 3 ? '%' : '°'),
-   onInput:x => { const p = st.pose[sel] || (st.pose[sel] = [0, 0, 0, 0]); p[i] = x; applyPose(); } }));
+   onInput:x => { const p = st.pose[sel] || (st.pose[sel] = [0, 0, 0, 0]); p[i] = x; if (i === 3) delete st.pose['hand' + sideOf(sel)]; applyPose(); } }));
  });
+ if (typeOf(sel) === 'wrist') {
+  const hk = 'hand' + sideOf(sel), n = document.createElement('p'); n.className = 'note'; n.textContent = 'Hand shape'; const row2 = document.createElement('div'); row2.className = 'chips'; box.append(n, row2);
+  chips(row2, [['Custom', null], ['Relaxed', 'relaxed'], ['Fist', 'fist'], ['Open', 'open'], ['Point', 'point'], ['Grip', 'grip'], ['Peace', 'peace']], v2 => (st.pose[hk] || null) === v2, v2 => { pushUndo(); if (v2) st.pose[hk] = v2; else delete st.pose[hk]; applyPose(); renderPoseUI(); save(); });
+ }
  const row = document.createElement('div'); row.className = 'row'; const s = sideOf(sel);
  if (s) {
   const arm = /shoulder|elbow|wrist/.test(sel), other = s === 'L' ? 'R' : 'L';
   const b = document.createElement('button'); b.className = 'btn'; b.textContent = `Mirror ${arm ? 'arm' : 'leg'} to ${other === 'R' ? 'right' : 'left'}`;
-  b.onclick = () => { pushUndo(); for (const t of (arm ? ['shoulder','elbow','wrist'] : ['hip','knee','ankle'])) st.pose[t + other] = [...(st.pose[t + s] || [0, 0, 0, 0])]; applyPose(); save(); toast('Mirrored'); };
+  b.onclick = () => { pushUndo(); for (const t of (arm ? ['shoulder','elbow','wrist'] : ['hip','knee','ankle'])) st.pose[t + other] = [...(st.pose[t + s] || [0, 0, 0, 0])]; if (arm) { if (st.pose['hand' + s]) st.pose['hand' + other] = st.pose['hand' + s]; else delete st.pose['hand' + other]; } applyPose(); save(); toast('Mirrored'); };
   row.appendChild(b);
  }
  const r = document.createElement('button'); r.className = 'btn'; r.textContent = 'Reset part';
- r.onclick = () => { pushUndo(); delete st.pose[sel]; applyPose(); renderPoseUI(); save(); };
+ r.onclick = () => { pushUndo(); delete st.pose[sel]; if (typeOf(sel) === 'wrist') delete st.pose['hand' + sideOf(sel)]; applyPose(); renderPoseUI(); save(); };
  row.appendChild(r); box.appendChild(row);
 }
 $('#resetPose').onclick = () => setPose({}, 'Pose reset');
@@ -659,8 +709,8 @@ function orbitTo(azDeg, elDeg) {
 }
 chips($('#angles'), [['Front', 0], ['¾ view', 40], ['Side', 90], ['Back', 180]], () => false, a => orbitTo(a, null));
 chips($('#heights'), [['Low angle', -6], ['Eye level', 6], ['High angle', 40]], () => false, e => orbitTo(null, e));
-$('#turnSl').append(slider({ label:'Turn', min:-180, max:180, value:st.view.turn, fmt:x => Math.round(x) + '°', onInput:x => { st.view.turn = x; applyPose(); } }));
-function syncStyles() { chips($('#styles'), [['Shaded', 'shaded'], ['Toon', 'toon'], ['Silhouette', 'silhouette']], s => s === st.view.style, s => { st.view.style = s; makeMat(); buildClothes(); colorize(); applyPose(); syncStyles(); save(); }); }
+const turnS = slider({ label:'Turn', min:-180, max:180, value:st.view.turn, fmt:x => Math.round(x) + '°', onInput:x => { st.view.turn = x; applyPose(); } }); $('#turnSl').append(turnS);
+function syncStyles() { chips($('#styles'), [['Shaded', 'shaded'], ['Toon', 'toon'], ['Ink', 'ink'], ['Line art', 'line'], ['Silhouette', 'silhouette']], s => s === st.view.style, s => { st.view.style = s; makeMat(); buildClothes(); colorize(); applyPose(); bakeOthers(); syncStyles(); save(); }); }
 syncStyles();
 $('#lightSl').append(
  slider({ label:'Direction', min:-180, max:180, value:st.view.lightAz, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightAz = x; applyLight(); } }),
@@ -669,6 +719,31 @@ const guideSw = $('#guide'); guideSw.checked = st.view.guide; guideSw.onchange =
 const gridSw = $('#grid'); gridSw.checked = st.view.grid; gridSw.onchange = () => { st.view.grid = gridSw.checked; grid.visible = st.view.grid; render(); save(); };
 
 // ---------- foreshortening: lens (focal length on a 35mm frame) ----------
+// comic shots: framed from the head, keeping the current viewing direction
+function shot(kind) {
+ inFace = false; guide.visible = st.view.guide;
+ fig.updateMatrixWorld(true);
+ const p = new THREE.Vector3().setFromMatrixPosition(bones[BI.head].matrixWorld), h = D.H / D.heads;
+ const fit = ext => ext / 2 / Math.tan(rad(camera.fov / 2)) / .9;
+ let dir = camera.position.clone().sub(controls.target).normalize();
+ if (Math.abs(dir.y) > .75) dir = new THREE.Vector3(dir.x, 0, dir.z).normalize().add(new THREE.Vector3(0, .15, 0)).normalize();
+ const at = (c, ext) => { controls.target.copy(c); camera.position.copy(c).addScaledVector(dir, fit(ext)); controls.update(); render(); };
+ if (kind === 'ecu') at(p.clone().add(new THREE.Vector3(0, h * .2, 0)), h * .6);
+ else if (kind === 'cu') at(p.clone().add(new THREE.Vector3(0, -h * .05, 0)), h * 1.9);
+ else if (kind === 'med') at(p.clone().add(new THREE.Vector3(0, -h * 1.25, 0)), h * 3.8);
+ else if (kind === 'full') frame(true);
+ else if (kind === 'est') { frame(); const t = controls.target; camera.position.sub(t).multiplyScalar(2).add(t); controls.update(); render(); }
+ else if (kind === 'worm') { frame(true); const t = controls.target, off = camera.position.clone().sub(t); off.y = 0; const bx = boxAll(), hb = bx.max.y - bx.min.y; off.setLength(Math.max(hb, (bx.max.x - bx.min.x) * .8, (bx.max.z - bx.min.z) * .8) * .8 / Math.tan(rad(camera.fov / 2)) * .85); camera.position.copy(t).add(off); camera.position.y = bx.min.y + .05; t.y = bx.min.y + hb * .62; controls.update(); render(); }
+ else if (kind === 'bird') { frame(); orbitTo(null, 68); }
+ else if (kind === 'ots' && typeof otsShot === 'function') otsShot();
+}
+function syncShots() {
+ const items = [['Extreme close-up', 'ecu'], ['Close-up', 'cu'], ['Medium', 'med'], ['Full', 'full'], ['Establishing', 'est'], ["Worm's eye", 'worm'], ["Bird's eye", 'bird']];
+ if (typeof castCount === 'function' && castCount() > 1) items.push(['Over the shoulder', 'ots']);
+ chips($('#shots'), items, () => false, shot);
+}
+syncShots();
+$('#rollSl').append(slider({ label:'Dutch tilt', min:-30, max:30, value:st.view.roll || 0, fmt:x => Math.round(x) + '°', onInput:x => { st.view.roll = x; render(); } }));
 const fovFor = f => 2 * Math.atan(12 / f) * 180 / Math.PI;
 function setLens(f, keep = true) {
  const nf = fovFor(f);
@@ -685,7 +760,7 @@ contSw.onchange = () => { st.view.contours = contSw.checked; CU.uContour.value =
 
 // ---------- composition overlay ----------
 const PHI = (1 + Math.sqrt(5)) / 2;
-const FRAMES = [['Full', 'full'], ['1:1', 1], ['4:5', .8], ['3:4', .75], ['2:3', 2 / 3], ['16:9', 16 / 9], ['9:16', 9 / 16]];
+const FRAMES = [['Full', 'full'], ['Comic page', 6.625 / 10.25], ['Wide panel', 2.4], ['Tall panel', .45], ['1:1', 1], ['4:5', .8], ['3:4', .75], ['2:3', 2 / 3], ['16:9', 16 / 9], ['9:16', 9 / 16]];
 function frameRect() {
  const W = stage.clientWidth, H = stage.clientHeight, f = st.view.frame;
  if (f === 'full') return { x:0, y:0, w:W, h:H };
@@ -863,12 +938,15 @@ function garmentMat(p) {
  const s = st.view.style, side = THREE.DoubleSide;
  if (s === 'silhouette') return new THREE.MeshBasicMaterial({ vertexColors:true, side });
  const c = new THREE.Color(p.color), lum = c.r * .3 + c.g * .59 + c.b * .11;
- const m = s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap, side }) : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.85, metalness:0, side });
+ if (s === 'line') return new THREE.MeshBasicMaterial({ vertexColors:true, side });
+ const m = s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap, side }) : s === 'ink' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:inkMap, side }) : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.85, metalness:0, side });
  return patchMat(m, optVal('pattern', p.pattern), new THREE.Color(lum > .45 ? '#26262B' : '#F2F0EB'));
 }
 function skinned(g, p) {
  const m = new THREE.SkinnedMesh(g, garmentMat(p)); m.castShadow = true; m.frustumCulled = false; m.userData.piece = p.id;
- fig.add(m); m.bind(skeleton, mesh.bindMatrix); garments.push(m); return m;
+ fig.add(m); m.bind(skeleton, mesh.bindMatrix); garments.push(m);
+ if (inked()) { const o = new THREE.SkinnedMesh(g, outlineMat()); o.frustumCulled = false; fig.add(o); o.bind(skeleton, mesh.bindMatrix); garmentOL.push(o); }
+ return m;
 }
 // wrap groups of vertices in their 2D convex outline (one group per slice); ax/az pick the two coordinates
 function hullFill(groups, Q, ax, az, amt) {
@@ -1084,11 +1162,13 @@ function skirtMesh(p) {
  skinned(g, p);
 }
 function rebuildSkirts() {
+ for (const o of garmentOL.filter(o => o.geometry.userData.skirt)) { fig.remove(o); o.material.dispose(); garmentOL.splice(garmentOL.indexOf(o), 1); }
  for (const m of garments.filter(m => m.geometry.userData.skirt)) { fig.remove(m); m.geometry.dispose(); m.material.dispose(); garments.splice(garments.indexOf(m), 1); }
  for (const p of st.outfit) if (['skirt', 'dress'].includes(TYPES[p.type].kind)) skirtMesh(p);
  colorClothes();
 }
 function buildClothes() {
+ for (const o of garmentOL) { fig.remove(o); o.material.dispose(); } garmentOL = [];
  skirtKey = JSON.stringify([st.pose.hipL, st.pose.hipR]);
  for (const m of garments) { fig.remove(m); m.geometry.dispose(); m.material.dispose(); }
  garments = [];
@@ -1104,7 +1184,7 @@ function colorClothes() {
  const silo = st.view.style === 'silhouette', ink = new THREE.Color(css('--ink')), hi = new THREE.Color(css('--accent')), sj = sel ? ALLJ.indexOf(sel) : -1;
  for (const m of garments) {
   const p = st.outfit.find(q => q.id === m.userData.piece); if (!p) continue;
-  const base = silo ? ink : new THREE.Color(p.color), C = m.geometry.attributes.color.array, n = C.length / 3, vj = m.geometry.userData.vj;
+  const base = silo ? ink : st.view.style === 'line' ? new THREE.Color('#FFFFFF') : new THREE.Color(p.color), C = m.geometry.attributes.color.array, n = C.length / 3, vj = m.geometry.userData.vj;
   for (let v = 0; v < n; v++) (vj && vj[v] === sj ? hi : base).toArray(C, v * 3);
   m.geometry.attributes.color.needsUpdate = true;
  }
@@ -1237,7 +1317,7 @@ $('#faceRandom').onclick = () => {
 let dl = null;
 if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(x => { dl = x; }).catch(() => {});
 $('#snap').onclick = () => {
- const keep = sel; sel = null; colorize(); renderer.render(scene, camera);
+ const keep = sel; sel = null; colorize(); renderNow();
  canvas.toBlob(async b => {
   const cropToFrame = () => new Promise(res => { const R = frameRect(), k = canvas.width / stage.clientWidth, c2 = document.createElement('canvas');
    c2.width = Math.round(R.w * k); c2.height = Math.round(R.h * k); c2.getContext('2d').drawImage(canvas, R.x * k, R.y * k, R.w * k, R.h * k, 0, 0, c2.width, c2.height); c2.toBlob(res, 'image/png'); });
@@ -1251,8 +1331,82 @@ $('#snap').onclick = () => {
 };
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { makeGrid(); buildGuide(); colorize(); });
 
+// ---------- characters: the selected one is live, the others are baked into still meshes ----------
+const CK = ['body', 'pose', 'outfit', 'face', 'faceShape', 'skin', 'eye'];
+scene.add(castGroup);
+function castCount() { return st.cast.length; }
+const here = () => st.cast[st.active];
+function storeActive() { const c = here(); for (const k of CK) c[k] = structuredClone(st[k]); c.turn = st.view.turn; c.x = curPos.x; c.z = curPos.z; }
+function loadChar(i) {
+ const c = st.cast[i], d = { body:DEF.body, pose:PRESETS.Stand, outfit:[], face:{}, faceShape:'none', skin:null, eye:'#5A3A22' };
+ for (const k of CK) st[k] = structuredClone(c[k] !== undefined ? c[k] : d[k]);
+ st.body = { ...DEF.body, ...st.body }; st.view.turn = c.turn || 0; curPos = { x:c.x || 0, z:c.z || 0 };
+}
+function bakeLive(i) {
+ const g = new THREE.Group(), v = new THREE.Vector3(); g.userData.ci = i;
+ fig.updateMatrixWorld(true);
+ for (const m of [mesh, ...garments]) {
+  const src = m.geometry, n = src.attributes.position.count, out = new THREE.BufferGeometry(), P = new Float32Array(n * 3);
+  for (const k in src.attributes) if (!['skinIndex', 'skinWeight', 'position', 'normal'].includes(k)) out.setAttribute(k, src.attributes[k].clone());
+  if (src.index) out.setIndex(src.index.clone());
+  for (let j = 0; j < n; j++) { v.fromBufferAttribute(src.attributes.position, j); m.applyBoneTransform(j, v); v.applyMatrix4(m.matrixWorld); P[j * 3] = v.x; P[j * 3 + 1] = v.y; P[j * 3 + 2] = v.z; }
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.computeVertexNormals();
+  const piece = m.userData.piece && st.outfit.find(q => q.id === m.userData.piece);
+  const b = new THREE.Mesh(out, piece ? garmentMat(piece) : mat); b.castShadow = true; b.receiveShadow = m.receiveShadow; g.add(b);
+  if (inked()) { const o = new THREE.Mesh(out, outlineMat()); o.userData.ol = true; g.add(o); }
+ }
+ g.userData.head = new THREE.Vector3().setFromMatrixPosition(bones[BI.head].matrixWorld);
+ return g;
+}
+function bakeOthers() {
+ for (const g of [...castGroup.children]) { castGroup.remove(g); g.traverse(o => { if (o.isMesh) { if (!o.userData.ol) o.geometry.dispose(); if (o.material !== mat) o.material.dispose(); } }); }
+ if (st.cast.length > 1) {
+  storeActive(); const keepSel = sel, keepPiece = selPiece; sel = null;
+  for (let i = 0; i < st.cast.length; i++) if (i !== st.active) { loadChar(i); shapeBody(); castGroup.add(bakeLive(i)); }
+  loadChar(st.active); shapeBody(); sel = keepSel; selPiece = keepPiece; colorize();
+ }
+ syncShots(); render();
+}
+function afterCastChange(msg) {
+ hist.length = 0; $('#undo').disabled = true; sel = null; $('#tag').style.display = 'none';
+ selPiece = st.outfit.length ? st.outfit[0].id : null;
+ bakeOthers(); syncBody(); renderPoseUI(); renderClothesUI(); renderFaceUI(); turnS.set(st.view.turn); syncCastUI(); save(); if (msg) toast(msg);
+}
+function switchTo(i) { if (i === st.active) return; storeActive(); st.active = i; loadChar(i); afterCastChange('Character ' + here().name); }
+function addChar() {
+ if (st.cast.length >= 4) return; storeActive();
+ const n = st.cast.length, used = st.cast.map(c => c.name), name = 'ABCD'.split('').find(l => !used.includes(l));
+ const side = n % 2 ? 1 : -1, x = Math.round((here().x || 0) + side * Math.ceil(n / 2) * .9 * 20) / 20;
+ st.cast.push({ name, x, z:0, turn: -side * 25 }); st.active = st.cast.length - 1; loadChar(st.active);
+ afterCastChange('Added character ' + name); frame();
+}
+function removeChar() {
+ if (st.cast.length < 2) return; const gone = here().name;
+ st.cast.splice(st.active, 1); st.active = Math.max(0, st.active - 1); loadChar(st.active);
+ afterCastChange('Removed character ' + gone); frame();
+}
+const placeX = slider({ label:'Left / right', min:-3, max:3, step:.05, value:curPos.x, fmt:x => x.toFixed(2) + ' m', onInput:x => { curPos.x = x; here().x = x; applyPose(); } });
+const placeZ = slider({ label:'Back / front', min:-3, max:3, step:.05, value:curPos.z, fmt:x => x.toFixed(2) + ' m', onInput:x => { curPos.z = x; here().z = x; applyPose(); } });
+$('#castPlace').append(placeX, placeZ);
+$('#castRemove').onclick = removeChar;
+function syncCastUI() {
+ const items = st.cast.map((c, i) => [c.name, i]); if (st.cast.length < 4) items.push(['+ Add', 'add']);
+ chips($('#castChips'), items, v => v === st.active, v => v === 'add' ? addChar() : switchTo(v));
+ const many = st.cast.length > 1; $('#castPlace').hidden = !many; $('#castRow').hidden = !many;
+ placeX.set(curPos.x); placeZ.set(curPos.z);
+ $('#castNote').textContent = many ? 'Editing ' + here().name + '. Tap another figure in the view to switch.' : 'Add up to 4 characters to stage a panel.';
+}
+function otsShot() {
+ if (!castGroup.children.length) return; fig.updateMatrixWorld(true);
+ const a = new THREE.Vector3().setFromMatrixPosition(bones[BI.head].matrixWorld);
+ const other = castGroup.children.map(g => g.userData.head).sort((p, q) => p.distanceTo(a) - q.distanceTo(a))[0];
+ const d = a.clone().sub(other); d.y = 0; d.normalize(); const side = new THREE.Vector3(-d.z, 0, d.x), h = D.H / D.heads;
+ camera.position.copy(a).addScaledVector(d, h * 3.2).addScaledVector(side, h * 1.6).add(new THREE.Vector3(0, h * .3, 0));
+ controls.target.copy(other).add(new THREE.Vector3(0, -h * .9, 0)).lerp(a, .25); controls.update(); render();
+}
+
 // ---------- start ----------
-makeGrid(); shapeBody(); applyLight();
+makeGrid(); shapeBody(); applyLight(); bakeOthers(); syncCastUI();
 camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix();
 controls.target.set(0, D.H * .5, 0);
 camera.position.set(D.H * .6, D.H * .6, D.H * 2.4);
@@ -1263,6 +1417,12 @@ setTimeout(hideHint, 7000);
 if (/[?&]qa\b/.test(location.search)) {
  const QAM = new THREE.MeshBasicMaterial({ vertexColors:true });
  const qa = {
+  pick(n) { select(n); },
+  focus(n, ext, az, el) { if (az != null) orbitTo(az, el ?? 6); fig.updateMatrixWorld(true); const p = new THREE.Vector3().setFromMatrixPosition(bones[BI[n]].matrixWorld), dir = camera.position.clone().sub(controls.target).normalize(); controls.target.copy(p); camera.position.copy(p).addScaledVector(dir, ext / 2 / Math.tan(rad(camera.fov / 2))); controls.update(); render(); },
+  pose(name) { setPose(PRESETS[name], name); },
+  raw(p) { st.pose = p; applyPose(); },
+  shape() { shapeBody(); },
+  st() { return st; },
   set(o) {
    if (o.body) st.body = { ...DEF.body, ...o.body };
    if (o.pose) st.pose = structuredClone(PRESETS[o.pose] || {});

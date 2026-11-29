@@ -7,6 +7,12 @@ A posable 3D mannequin for drawing reference. It works on iPhone, iPad and deskt
 - **Body:** an anatomically accurate human body (MakeHuman, CC0) from age 1 to adult, with real proportions and average heights by age, and sliders for body type (female to male), weight and muscle. Figures are smooth like an art mannequin.
 - **Pose:** tap a body part to select it, then bend, twist or tilt it. Presets are Stand, Relaxed, Walk, Run, Sit, Kneel, Crawl, Reach and T-pose. You can mirror an arm or leg to the other side, undo changes, and keep the feet on the floor.
 - **View:** orbit by dragging and zoom by pinching. Camera presets are Front, ¾, Side and Back, plus Low, Eye-level and High angles. You can turn the figure, choose Shaded, Toon or Silhouette, move the light, and show head guide lines and a floor grid.
+- **Comic reference:**
+  - Shots: extreme close-up, close-up, medium, full, establishing, worm's eye, bird's eye, and over the shoulder (with two or more characters). A Dutch tilt slider rolls the camera.
+  - Frames for a comic page, a wide panel and a tall panel.
+  - Action poses: Fight stance, Punch, Kick, Jump, Hero landing, Flying, Falling and Pointing. Hand shapes (fist, open, point, grip, peace, relaxed) for each hand.
+  - Ink (black outlines with two-tone shading) and Line art (outlines on white) styles for tracing.
+  - Up to 4 characters, each with their own body, face, pose and outfit. Tap a figure to edit it and place it with the Left/right and Back/front sliders.
 - **Save PNG:** downloads the current view as an image.
 
 Your last body, pose and view settings are saved in your browser.
