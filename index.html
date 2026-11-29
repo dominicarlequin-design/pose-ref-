@@ -900,7 +900,8 @@ function scoreFor(p) {
     if (o.neck === 'v' && !T.tank) neckCut -= front * optVal('neck', 'v') * Math.max(0, 1 - Math.abs(x) / (H * .075));
     if (o.neck === 'scoop' && !T.tank) neckCut -= front * optVal('neck', 'scoop') * Math.max(0, 1 - (x / (H * .1)) ** 2);
     s = Math.min(TY[v] - hem, neckCut - TY[v]);
-    if (T.tank) { const ax = Math.abs(x), strap = Math.min(ax - H * .042, H * .075 - ax) / (H * .2); s = Math.min(s, Math.max(strap, .8 - TY[v])); }
+    if (T.tank && k === K.head) s = -1; // straps never reach the earlobes
+    else if (T.tank) { const ax = Math.abs(x), strap = Math.min(ax - H * .042, H * .075 - ax) / (H * .2); s = Math.min(s, Math.max(strap, .8 - TY[v])); }
    }
   } else if (kind === 'bottom') {
    s = (k === K.leg || k === K.foot) ? optVal('legLen', o.legLen) - LT[v] : (k === K.arm || k === K.hand) ? -1 : optVal('rise', o.rise) - TY[v];
