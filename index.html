@@ -591,7 +591,12 @@ const up = e => {
   ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
   if (rr) { camera.rotateZ(-rr); camera.updateMatrixWorld(); }
   const hit = ray.intersectObjects([mesh, ...garments, ...castGroup.children.flatMap(g => g.children.filter(o => !o.userData.ol))], false)[0];
-  if (hit && hit.object.parent && hit.object.parent.userData.ci != null) { switchTo(hit.object.parent.userData.ci); down = null; return; }
+  if (hit && hit.object.parent && hit.object.parent.userData.ci != null) {
+   const gd = hit.object.geometry.userData, part = gd.skirt ? 'hips' : ALLJ[(gd.vj || VJ)[hit.face.a]];
+   switchTo(hit.object.parent.userData.ci);
+   if (gd.piece && clothesOpen()) { selPiece = gd.piece; colorClothes(); renderClothesUI(); } else select(part, true);
+   down = null; return;
+  }
   if (hit && hit.object.userData.piece && clothesOpen()) { selPiece = hit.object.userData.piece; hideHint(); colorClothes(); renderClothesUI(); }
   else select(hit ? (hit.object.geometry.userData.skirt ? 'hips' : ALLJ[(hit.object.geometry.userData.vj || VJ)[hit.face.a]]) : null, !!hit);
  }
@@ -1373,6 +1378,7 @@ function bakeLive(i) {
   const src = m.geometry, n = src.attributes.position.count, out = new THREE.BufferGeometry(), P = new Float32Array(n * 3);
   for (const k in src.attributes) if (!['skinIndex', 'skinWeight', 'position', 'normal'].includes(k)) out.setAttribute(k, src.attributes[k].clone());
   if (src.index) out.setIndex(src.index.clone());
+  out.userData = { vj: src.userData.vj, skirt: src.userData.skirt, piece: m.userData.piece };
   for (let j = 0; j < n; j++) { v.fromBufferAttribute(src.attributes.position, j); m.applyBoneTransform(j, v); v.applyMatrix4(m.matrixWorld); P[j * 3] = v.x; P[j * 3 + 1] = v.y; P[j * 3 + 2] = v.z; }
   out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.computeVertexNormals();
   const piece = m.userData.piece && st.outfit.find(q => q.id === m.userData.piece);
@@ -1391,12 +1397,19 @@ function bakeOthers() {
  }
  syncShots(); render();
 }
-function afterCastChange(msg) {
+function afterCastChange(msg, quick) {
  hist.length = 0; $('#undo').disabled = true; sel = null; $('#tag').style.display = 'none';
  selPiece = st.outfit.length ? st.outfit[0].id : null;
- bakeOthers(); syncBody(); renderPoseUI(); renderClothesUI(); renderFaceUI(); turnS.set(st.view.turn); syncCastUI(); save(); if (msg) toast(msg);
+ if (quick) { syncShots(); render(); } else bakeOthers(); syncBody(); renderPoseUI(); renderClothesUI(); renderFaceUI(); turnS.set(st.view.turn); syncCastUI(); save(); if (msg) toast(msg);
 }
-function switchTo(i) { if (i === st.active) return; storeActive(); st.active = i; loadChar(i); afterCastChange('Character ' + here().name); }
+function switchTo(i) {
+ if (i === st.active) return;
+ storeActive(); sel = null; colorize();
+ const old = st.active, out = bakeLive(old);
+ for (const g of [...castGroup.children]) if (g.userData.ci === i) { castGroup.remove(g); g.traverse(o => { if (o.isMesh) { if (!o.userData.ol) o.geometry.dispose(); if (o.material !== mat) o.material.dispose(); } }); }
+ castGroup.add(out); st.active = i; loadChar(i); shapeBody();
+ afterCastChange('Character ' + here().name, true);
+}
 function addChar() {
  if (st.cast.length >= 4) return; storeActive();
  const n = st.cast.length, used = st.cast.map(c => c.name), name = 'ABCD'.split('').find(l => !used.includes(l));
@@ -1418,7 +1431,7 @@ function syncCastUI() {
  chips($('#castChips'), items, v => v === st.active, v => v === 'add' ? addChar() : switchTo(v));
  const many = st.cast.length > 1; $('#castPlace').hidden = !many; $('#castRow').hidden = !many;
  placeX.set(curPos.x); placeZ.set(curPos.z);
- $('#castNote').textContent = many ? 'Editing ' + here().name + '. Tap another figure in the view to switch.' : 'Add up to 4 characters to stage a panel.';
+ $('#castNote').textContent = many ? 'Editing ' + here().name + '. Tap any part of any figure to pose it.' : 'Add up to 4 characters to stage a panel.';
 }
 function otsShot() {
  if (!castGroup.children.length) return; fig.updateMatrixWorld(true);
