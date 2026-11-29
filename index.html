@@ -38,11 +38,16 @@ button:active{transform:scale(.97)}
 .primary{height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--accent-strong);color:var(--on-accent);font-weight:700;white-space:nowrap;box-shadow:0 4px 16px rgba(124,58,237,.35)}
 .btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--raise);font-weight:500}
 .link{min-height:44px;border:0;background:none;color:var(--muted);text-decoration:underline;padding:0 4px}
-#stage{position:relative;background:radial-gradient(120% 80% at 50% 35%,#1C1B26 0%,var(--stage) 60%,#0B0B0F 100%);overflow:hidden}
+#stage{position:relative;isolation:isolate;background:radial-gradient(120% 80% at 50% 35%,#1C1B26 0%,var(--stage) 60%,#0B0B0F 100%);overflow:hidden}
 #stage.paper{background:radial-gradient(120% 80% at 50% 35%,#FBFAF6 0%,#EFECE4 100%)}
 #c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .pill{position:absolute;background:rgba(28,28,36,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 4px 18px #0006}
 #comp{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#overlay{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;opacity:.45;filter:invert(1);mix-blend-mode:screen}
+#stage.paper #overlay{filter:none;mix-blend-mode:multiply}
+#overlay.photo{filter:none;mix-blend-mode:normal}
+#overlay.under{z-index:-1}
+#overlay.flip{transform:scaleX(-1)}
 #tag{left:12px;top:12px;font-weight:600;display:none}
 #ref{position:absolute;right:12px;top:12px;width:30%;max-width:180px;border-radius:12px;overflow:hidden;border:1px solid var(--line);box-shadow:0 2px 10px #0003;background:var(--panel)}
 #ref img{display:block;width:100%;height:auto}
@@ -123,11 +128,12 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
  </header>
  <div id="stage">
   <canvas id="c" aria-label="Posable figure. Drag to orbit, pinch to zoom, tap a body part to select it."></canvas>
+  <img id="overlay" alt="" hidden>
   <svg id="comp" aria-hidden="true"></svg>
   <div id="tag" class="pill"></div>
   <div id="ref" hidden><img alt="Your reference photo"><button aria-label="Hide photo"><span>×</span></button></div>
   <div id="toast" class="pill" role="status"></div>
-  <div id="hint" class="pill">Tap a body part to pose it</div>
+  <div id="hint" class="pill">Tap a body part to pose it, or drag a hand or foot</div>
   <div id="loading" class="pill">Loading body…</div>
  </div>
  <section id="panel">
@@ -147,6 +153,8 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
    <div class="group"><h2>Build</h2><div id="buildSl"></div>
     <div class="row"><button class="link" id="resetBody">Reset body</button></div>
    </div>
+   <div class="group"><h2>Proportion style</h2><div class="chips" id="propChips"></div><div id="propSl"></div>
+    <p class="note">Realistic adults are about 7.5 heads tall. Watch the head count on the guide as you change these.</p></div>
    <div class="group"><h2>Characters</h2>
     <div class="chips" id="castChips"></div>
     <div id="castPlace"></div>
@@ -199,6 +207,12 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
   </div>
 
   <div class="pane" id="p-view" hidden>
+   <details class="fg vg" id="sketchG"><summary>Sketch overlay<small></small></summary>
+    <p class="note">Lay your thumbnail or Procreate sketch over the figure, then pose and frame to match it. Dark lines on white paper show as light lines here. It stays on this device and is never exported.</p>
+    <div class="row"><button class="btn" id="ovPick">Choose sketch or photo</button><button class="link" id="ovClear" hidden>Remove</button></div>
+    <input type="file" id="ovIn" accept="image/*" hidden>
+    <div id="ovCtl" hidden><div id="ovSl"></div><div class="chips" id="ovChips"></div></div>
+   </details>
    <details class="fg vg" open><summary>Comic shots<small></small></summary>
     <div class="chips" id="shots"></div>
     <div id="rollSl"></div>
@@ -420,7 +434,7 @@ const POSE_ROWS = [['Everyday', ['Stand','Relaxed','Walk','Run','Sit','Kneel','C
 const HAND_SHAPES = { relaxed:[.25, .3, .35, .4, .45], fist:[.9, 1, 1, 1, 1], open:[0, 0, 0, 0, 0], point:[.85, 0, 1, 1, 1], grip:[.55, .62, .62, .62, .62], peace:[.9, 0, 0, 1, 1] };
 
 const KEY = 'poseref-v2';
-const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5, butt:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false, roll:0 }, outfit: [], saved: {}, face: {}, faceShape: 'none', skin: null, eye: '#5A3A22', look: { brow:'natural', browCol:'#2E2019', lip:null, lipAmt:.5, shadow:0, shadowCol:'#7A5C86', liner:0, blush:0, beard:'none', beardCol:null } };
+const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5, butt:.5, head:1, legs:1, arms:1 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false, roll:0 }, outfit: [], saved: {}, face: {}, faceShape: 'none', skin: null, eye: '#5A3A22', look: { brow:'natural', browCol:'#2E2019', lip:null, lipAmt:.5, shadow:0, shadowCol:'#7A5C86', liner:0, blush:0, beard:'none', beardCol:null } };
 let st = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view }, outfit: s.outfit || [], saved: s.saved || {}, face: s.face || {}, faceShape: s.faceShape || 'none', skin: s.skin || null, eye: s.eye || '#5A3A22', look: { ...DEF.look, ...(s.look || {}) }, cast: s.cast, active: s.active }; } catch (e) {}
 if (!Array.isArray(st.cast) || !st.cast.length) { st.cast = [{ name:'A', x:0, z:0 }]; st.active = 0; }
@@ -627,6 +641,31 @@ function bustWeights(b) {
 const _v = new THREE.Vector3();
 const jointPos = name => { const l = META.joints[name], p = new THREE.Vector3(); for (const i of l) p.add(_v.fromArray(POS, i * 3)); return p.divideScalar(l.length); };
 
+// stylized proportions: head size, leg and arm length, moved along the skeleton so joints, clothes and the head-unit guide all follow
+const BSET = (() => { const kids = META.bones.map(() => []); META.bones.forEach((b, i) => { if (b.parent >= 0) kids[b.parent].push(i); });
+ const under = n => { const out = new Set(), st2 = [BI[n]]; while (st2.length) { const i = st2.pop(); if (i == null) continue; out.add(i); st2.push(...kids[i]); } return out; };
+ const tag = new Int8Array(META.bones.length); // 1 head, 2/3 leg L/R, 4/5 foot L/R, 6/7 arm L/R, 8/9 hand L/R
+ for (const i of under('head')) tag[i] = 1;
+ ['L', 'R'].forEach((s2, k) => { for (const n of ['upperleg01', 'upperleg02', 'lowerleg01', 'lowerleg02']) tag[BI[`${n}.${s2}`]] = 2 + k; for (const i of under('foot.' + s2)) tag[i] = 4 + k;
+  for (const n of ['upperarm01', 'upperarm02', 'lowerarm01', 'lowerarm02']) tag[BI[`${n}.${s2}`]] = 6 + k; for (const i of under('wrist.' + s2)) tag[i] = 8 + k; });
+ return tag; })();
+function stylize() {
+ const hk = st.body.head ?? 1, lk = st.body.legs ?? 1, ak = st.body.arms ?? 1;
+ if (Math.abs(hk - 1) < .005 && Math.abs(lk - 1) < .005 && Math.abs(ak - 1) < .005) return;
+ const hp = jointPos('head____head'), chin = jointPos('jaw____tail'); hp.y = Math.min(hp.y, chin.y); const hipY = (jointPos('upperleg01.L____head').y + jointPos('upperleg01.R____head').y) / 2;
+ const an = { L: jointPos('foot.L____head').y, R: jointPos('foot.R____head').y }, sh = { L: jointPos('upperarm01.L____head'), R: jointPos('upperarm01.R____head') }, wr = { L: jointPos('wrist.L____head'), R: jointPos('wrist.R____head') };
+ for (let v = 0; v < N; v++) {
+  const x = POS[v * 3], y = POS[v * 3 + 1], z = POS[v * 3 + 2]; let dx = 0, dy = 0, dz = 0;
+  for (let j = 0; j < 4; j++) {
+   const w = SKW[v * 4 + j] / 255; if (!w) continue; const t = BSET[SKI[v * 4 + j]]; if (!t) continue; const sd = t % 2 ? 'R' : 'L';
+   if (t === 1) { dx += w * (x - hp.x) * (hk - 1); dy += w * (y - hp.y) * (hk - 1); dz += w * (z - hp.z) * (hk - 1); }
+   else if (t <= 3) dy += w * (y - hipY) * (lk - 1);
+   else if (t <= 5) dy += w * (an[sd] - hipY) * (lk - 1);
+   else { const a = sh[sd], p = t <= 7 ? [x - a.x, y - a.y, z - a.z] : [wr[sd].x - a.x, wr[sd].y - a.y, wr[sd].z - a.z]; dx += w * p[0] * (ak - 1); dy += w * p[1] * (ak - 1); dz += w * p[2] * (ak - 1); }
+  }
+  POS[v * 3] = x + dx; POS[v * 3 + 1] = y + dy; POS[v * 3 + 2] = z + dz;
+ }
+}
 function shapeBody() {
  const s = META.morphScale, ws = macroWeights(st.body);
  for (let i = 0; i < N * 3; i++) POS[i] = BASE[i];
@@ -640,6 +679,7 @@ function shapeBody() {
  const p = clamp((st.body.age - 10) / 6, 0, 1), target = interpH(st.body.age) + .14 * (st.body.gender - .5) * p;
  const k = target / ((hi - lo) * .1) * .1;
  for (let i = 0; i < N * 3; i++) POS[i] *= k;
+ stylize();
  geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
  // rest skeleton from joint positions
  const W = META.bones.map(b => {
@@ -975,6 +1015,58 @@ const up = e => {
 };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 
+// ---------- drag a hand or foot and the arm or leg follows (IK) ----------
+let ik = null, ikRaf = 0;
+const _ikP = new THREE.Vector3(), _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3(), _ikPlane = new THREE.Plane();
+const bonePos = n => new THREE.Vector3().setFromMatrixPosition(bones[BI[n]].matrixWorld);
+function pickPart(e) {
+ const r2 = canvas.getBoundingClientRect(), rr = rad(st.view.roll || 0); if (rr) camera.rotateZ(rr); camera.updateMatrixWorld();
+ ray.setFromCamera(new THREE.Vector2((e.clientX - r2.left) / r2.width * 2 - 1, -(e.clientY - r2.top) / r2.height * 2 + 1), camera);
+ if (rr) { camera.rotateZ(-rr); camera.updateMatrixWorld(); }
+ const hit = ray.intersectObjects([mesh, ...garments], false)[0]; if (!hit || hit.object.geometry.userData.skirt) return null;
+ return ALLJ[(hit.object.geometry.userData.vj || VJ)[hit.face.a]];
+}
+function ikSolve(target) {
+ const { s, arm } = ik, root = (arm ? 'shoulder' : 'hip') + s, mid = (arm ? 'elbow' : 'knee') + s;
+ const rb = arm ? `upperarm01.${s}` : `upperleg01.${s}`, mb = arm ? `lowerarm01.${s}` : `lowerleg01.${s}`, eb = arm ? `wrist.${s}` : `foot.${s}`;
+ const P = structuredClone(st.pose), hasSkirt = st.outfit.some(q => ['skirt', 'dress'].includes(TYPES[q.type].kind));
+ P[root] = [...(P[root] || [0, 0, 0, 0])]; P[mid] = [...(P[mid] || [0, 0, 0, 0])];
+ const Lr = CH[typeOf(root)], Lm = CH[typeOf(mid)];
+ const evalE = () => { poseBones(P, hasSkirt); bones[BI[rb]].parent.updateMatrixWorld(true); return bonePos(eb).distanceToSquared(target); };
+ // bend the elbow or knee so the limb is exactly as long as the reach (law of cosines), then aim it with the shoulder or hip
+ evalE(); const a = bonePos(rb).distanceTo(bonePos(mb)), b = bonePos(mb).distanceTo(bonePos(eb)), d = clamp(bonePos(rb).distanceTo(target), Math.abs(a - b) + 1e-4, a + b - 1e-4);
+ P[mid][0] = clamp(180 - THREE.MathUtils.radToDeg(Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1))), Lm[0][1], Lm[0][2]);
+ let best = evalE();
+ for (const step of [24, 12, 6, 3, 1.5, .75]) for (let pass = 0; pass < 2; pass++) for (const [jj, ch, L] of [[root, 0, Lr[0]], [root, 2, Lr[2]], [mid, 0, Lm[0]], [root, 1, Lr[1]]]) {
+  if (!L) continue;
+  for (const dv of [step, -step]) { const v0 = P[jj][ch] || 0, v1 = clamp(v0 + dv, L[1], L[2]); if (v1 === v0) continue; P[jj][ch] = v1; const e2 = evalE(); if (e2 < best - 1e-9) best = e2; else P[jj][ch] = v0; }
+ }
+ for (const k2 of [root, mid]) P[k2] = P[k2].map(x => Math.round(x * 2) / 2);
+ st.pose = P; applyPose();
+}
+canvas.addEventListener('pointerdown', e => {
+ if (pointers > 0 || e.button > 0) return;
+ const part = pickPart(e), t = part && typeOf(part); if (t !== 'wrist' && t !== 'ankle') return;
+ e.stopImmediatePropagation(); e.preventDefault(); canvas.setPointerCapture(e.pointerId);
+ const s = sideOf(part), arm = t === 'wrist'; fig.updateMatrixWorld(true);
+ const start = bonePos(arm ? `wrist.${s}` : `foot.${s}`);
+ ik = { s, arm, part, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, snap: snapState() };
+ _ikPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(_ikA).negate(), start);
+}, { capture: true });
+canvas.addEventListener('pointermove', e => {
+ if (!ik || e.pointerId !== ik.id) return;
+ if (!ik.moved && Math.hypot(e.clientX - ik.x, e.clientY - ik.y) < 6) return;
+ if (!ik.moved) { ik.moved = true; pushUndo(ik.snap); select(ik.part); hideHint(); }
+ const r2 = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r2.left) / r2.width * 2 - 1, -(e.clientY - r2.top) / r2.height * 2 + 1), camera);
+ if (!ray.ray.intersectPlane(_ikPlane, _ikP)) return; const tgt = _ikP.clone();
+ cancelAnimationFrame(ikRaf); ikRaf = requestAnimationFrame(() => ikSolve(tgt));
+});
+const ikEnd = e => {
+ if (!ik || e.pointerId !== ik.id) return; const was = ik; ik = null; cancelAnimationFrame(ikRaf);
+ if (!was.moved) select(was.part, true); else { renderPoseUI(); save(); }
+};
+canvas.addEventListener('pointerup', ikEnd); canvas.addEventListener('pointercancel', ikEnd);
+
 // ---------- undo ----------
 const hist = [];
 const snapState = () => JSON.stringify({ look: st.look, body: st.body, pose: st.pose, outfit: st.outfit, face: st.face, faceShape: st.faceShape, skin: st.skin, eye: st.eye });
@@ -1032,7 +1124,13 @@ const sBt = slider({ label:'Buttocks', min:0, max:1, step:.02, value:st.body.but
 const bNote = document.createElement('p'); bNote.className = 'note';
 $('#buildSl').append(sG, sW, sM, sB, sF, sBt, bNote, gNote);
 function syncBust() { const on = st.body.age >= 18; for (const w of [sB, sF, sBt]) { w.querySelector('input').disabled = !on; w.style.opacity = on ? 1 : .45; } bNote.textContent = on ? 'Bust and buttocks work on every body type.' : 'Bust and buttocks sliders apply to adult bodies (18+).'; }
-function syncBody() { sBt.set(st.body.butt ?? .5); sB.set(st.body.bust ?? .5); sF.set(st.body.firm ?? .5); syncBust(); sAge.set(st.body.age); sW.set(st.body.weight); sM.set(st.body.muscle); sG.set(st.body.gender); syncNote(); syncAgeChips(); }
+const PROPS = [['Realistic', [1, 1, 1]], ['Heroic', [.92, 1.12, 1.06]], ['Fashion', [.9, 1.2, 1.08]], ['Manga', [1.12, 1.12, 1.04]], ['Chibi', [1.9, .62, .7]]];
+const sHd = slider({ label:'Head size', min:.6, max:2, step:.01, value:st.body.head ?? 1, undo:true, onChange:frame, fmt:x => Math.round(x * 100) + '%', onInput:v => { st.body.head = v; shapeBody(); syncPropChips(); } });
+const sLg = slider({ label:'Leg length', min:.6, max:1.35, step:.01, value:st.body.legs ?? 1, undo:true, onChange:frame, fmt:x => Math.round(x * 100) + '%', onInput:v => { st.body.legs = v; shapeBody(); syncPropChips(); } });
+const sAr = slider({ label:'Arm length', min:.6, max:1.3, step:.01, value:st.body.arms ?? 1, undo:true, onChange:frame, fmt:x => Math.round(x * 100) + '%', onInput:v => { st.body.arms = v; shapeBody(); syncPropChips(); } });
+$('#propSl').append(sHd, sLg, sAr);
+function syncPropChips() { const cur = [st.body.head ?? 1, st.body.legs ?? 1, st.body.arms ?? 1]; chips($('#propChips'), PROPS.map(([n, v]) => [n, n]), n => PROPS.find(p => p[0] === n)[1].every((x, i) => Math.abs(x - cur[i]) < .006), n => { pushUndo(); const v = PROPS.find(p => p[0] === n)[1]; st.body.head = v[0]; st.body.legs = v[1]; st.body.arms = v[2]; bodyChange(); syncBody(); toast(n + ' proportions'); }); }
+function syncBody() { sHd.set(st.body.head ?? 1); sLg.set(st.body.legs ?? 1); sAr.set(st.body.arms ?? 1); syncPropChips(); sBt.set(st.body.butt ?? .5); sB.set(st.body.bust ?? .5); sF.set(st.body.firm ?? .5); syncBust(); sAge.set(st.body.age); sW.set(st.body.weight); sM.set(st.body.muscle); sG.set(st.body.gender); syncNote(); syncAgeChips(); }
 $('#resetBody').onclick = () => { pushUndo(); st.body = structuredClone(DEF.body); bodyChange(); syncBody(); toast('Body reset'); };
 
 // ---------- Pose tab ----------
@@ -2177,6 +2275,16 @@ $('#photoIn').onchange = async e => {
  finally { btn.disabled = false; btn.textContent = 'Pose from photo'; }
 };
 
+// ---------- sketch overlay ----------
+{ const ov = $('#overlay'); let url = null, opa = .45, flip = false, under = false, photo = false;
+  const sync = () => { const on = !!url; ov.hidden = !on; $('#ovCtl').hidden = !on; $('#ovClear').hidden = !on; $('#ovPick').textContent = on ? 'Replace sketch' : 'Choose sketch or photo';
+   ov.style.opacity = opa; ov.classList.toggle('flip', flip); ov.classList.toggle('under', under); $('#sketchG').querySelector('small').textContent = on ? 'On' : '';
+   ov.classList.toggle('photo', photo); chips($('#ovChips'), [['Flip', 'flip'], ['Behind figure', 'under'], ['Photo (keep colors)', 'photo']], k => k === 'flip' ? flip : k === 'under' ? under : photo, k => { if (k === 'flip') flip = !flip; else if (k === 'under') under = !under; else photo = !photo; sync(); }); };
+  $('#ovSl').append(slider({ label:'Sketch opacity', min:10, max:100, value:45, fmt:x => Math.round(x) + '%', onInput:x => { opa = x / 100; ov.style.opacity = opa; } }));
+  $('#ovPick').onclick = () => $('#ovIn').click();
+  $('#ovIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); ov.src = url; ov.onerror = () => { toast('Could not open that image'); url = null; sync(); }; sync(); toast('Sketch overlay on'); };
+  $('#ovClear').onclick = () => { if (url) URL.revokeObjectURL(url); url = null; ov.removeAttribute('src'); sync(); };
+  sync(); }
 // ---------- pose and scene libraries (kept on this device) ----------
 const LIBKEY = KEY + '-lib';
 let LIB = { poses:{}, scenes:{} }; try { const l = JSON.parse(localStorage.getItem(LIBKEY)); if (l) LIB = { poses:l.poses || {}, scenes:l.scenes || {} }; } catch (e) {}
@@ -2290,6 +2398,7 @@ if (/[?&]qa\b/.test(location.search)) {
   pose(name) { setPose(PRESETS[name], name); },
   raw(p) { st.pose = p; applyPose(); },
   shape() { shapeBody(); },
+  screen(n) { fig.updateMatrixWorld(true); const v = new THREE.Vector3().setFromMatrixPosition(bones[BI[n]].matrixWorld).project(camera), r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
   look(dy) { controls.target.y += dy; camera.position.y += dy; controls.update(); render(); },
   land() { const o = {}; let nose = -1, chin = -1, lipTop = -9, lipBot = 9, mc = 0, earY = 0; for (let v = 0; v < N; v++) { const x = FUV[v * 2], y = FUV[v * 2 + 1]; if (x > 50) continue; if (Math.abs(x) < .1) { if (nose < 0 || POS[v * 3 + 2] > POS[nose * 3 + 2]) nose = v; if (KIND[v] === K.head && (chin < 0 || y < FUV[chin * 2 + 1])) chin = v; } if (LIPW[v] > .6) { lipTop = Math.max(lipTop, y); lipBot = Math.min(lipBot, y); mc = Math.max(mc, Math.abs(x)); } } o.nose = FUV[nose * 2 + 1]; o.chin = FUV[chin * 2 + 1]; o.lipTop = lipTop; o.lipBot = lipBot; o.mouthW = mc; let ex = 0; for (let v = 0; v < N; v++) if (KIND[v] === K.head && FUV[v * 2] < 50) ex = Math.max(ex, Math.abs(FUV[v * 2])); o.faceHalfW = ex; return o; },
   grid() { for (let v = 0; v < N; v++) { const x = FUV[v * 2], y = FUV[v * 2 + 1]; if (x > 50) continue; const fy = Math.abs(y * 2 - Math.round(y * 2)) < .06, fx = Math.abs(x - Math.round(x)) < .05; COL[v * 3] = fy ? 1 : .8; COL[v * 3 + 1] = fx ? 0 : (Math.round(y * 2) % 2 ? .55 : .75); COL[v * 3 + 2] = fy ? 0 : (fx ? 1 : .6); } geo.attributes.color.needsUpdate = true; render(); },

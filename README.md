@@ -18,6 +18,9 @@ A posable 3D mannequin for drawing reference. It works on iPhone, iPad and deskt
 - **Fingers:** pose each finger at the knuckle and middle joint within real ranges (the tip joint follows, fingers draw together as they close), spread them, and move the thumb across the palm.
 - **Muscles:** biceps, triceps, shoulders, forearms, thighs, hamstrings, calves and glutes bulge when the pose works them; clothes stretch over them.
 - **Cloth:** skirts and dresses hang from the waist and drape over the legs and seat in any pose.
+- **Drag to pose:** press on a hand or foot and drag; the arm or leg follows (IK), within each joint's limits.
+- **Proportion styles:** Realistic, Heroic, Fashion, Manga and Chibi, plus head size, leg and arm length sliders. The head-unit guide updates as you change them.
+- **Sketch overlay (View tab):** lay a thumbnail or Procreate sketch over the figure at any opacity, flipped or behind it, to match a pose and camera.
 - **Libraries:** save your own poses and whole scenes (every character, outfit, pose and the camera) on the device.
 - **Mirror whole pose:** flips the pose left to right. Pose changes ease into place.
 - **Export:** PNG at screen size, 2048 px or 4096 px, with a studio, transparent or white background. Transparent drops straight onto a Procreate layer.
