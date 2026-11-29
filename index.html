@@ -499,10 +499,9 @@ function colorize() {
 }
 
 const _zAxis = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XZY');
-let skirtKey = '';
+let clothT = 0;
 function applyPose() {
  const hasSkirt = st.outfit && st.outfit.some(q => ['skirt', 'dress'].includes(TYPES[q.type].kind)), key = JSON.stringify([st.pose.hipL, st.pose.hipR]);
- if (hasSkirt && key !== skirtKey && R.H) { skirtKey = key; rebuildSkirts(); }
  bones.forEach((b, i) => b.quaternion.copy(restQ[i]));
  for (const j of ALLJ) {
   const v = st.pose[j] || [0, 0, 0, 0], c = CH[typeOf(j)], s = sideOf(j), sd = s === 'R' ? -1 : 1;
@@ -519,6 +518,7 @@ function applyPose() {
    for (const [b, fs, f, k] of FINGERS) if (fs === s) { const c = shp ? shp[f - 1] : curl; if (f === 1) _e.set(0, 0, rad(c * [30, 40, 40][k - 1] * (s === 'L' ? 1 : -1))); else _e.set(rad(c * [65, 85, 60][k - 1] * CURL), 0, 0); bones[b].quaternion.copy(restQ[b]).multiply(_q.setFromEuler(_e)); }
   }
  }
+ if (hasSkirt) { for (const m of garments) if (m.geometry.userData.skirt) clothSim(m, false, true); clearTimeout(clothT); clothT = setTimeout(() => { for (const m of garments) if (m.geometry.userData.skirt) clothSim(m); render(); }, 160); }
  fig.rotation.y = rad(st.view.turn); fig.position.y = -D.min; fig.position.x = curPos.x; fig.position.z = curPos.z; guide.position.x = curPos.x; guide.position.z = curPos.z;
  fig.updateMatrixWorld(true);
  if (st.view.lock) { const b = boxAll(); fig.position.y -= b.min.y; fig.updateMatrixWorld(true); }
@@ -1177,28 +1177,151 @@ function skirtMesh(p) {
   const down = clamp((wy - y) / Math.max(.01, wy - hem), 0, 1);
   for (let s = 0; s <= SEG; s++) {
    const a = s / SEG * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a);
-   pos.push(sx * rad2[s], y, cz0 + cz * rad2[s]); ct.push(y);
-   const lead = clamp(((st.pose.hipL || [0])[0] - (st.pose.hipR || [0])[0]) / 35, -1, 1) * .7 * (cz >= 0 ? 1 : -1) * (1 - Math.abs(sx));
-   const dd = clamp(down / .3, 0, 1), wd = dd * dd * (3 - 2 * dd), sd = clamp((sx + lead + .35) / .7, 0, 1), side = sd * sd * (3 - 2 * sd), wl = wd * side, wr = wd * (1 - side);
-   si.push(bRoot, bL, bR, 0); sw.push(Math.max(0, 1 - wl - wr), wl, wr, 0);
+   pos.push(sx * rad2[s], y, cz0 + cz * rad2[s]); ct.push(y); si.push(sx, cz, down, 0);
   }
  }
  for (let r = 0; r < RINGS; r++) for (let s = 0; s < SEG; s++) { const a = r * (SEG + 1) + s, b = a + SEG + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
  const g = new THREE.BufferGeometry();
  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
- g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setAttribute('contour', new THREE.Float32BufferAttribute(ct, 1));
- g.setIndex(idx); g.computeVertexNormals(); g.userData.skirt = true;
- skinned(g, p);
+ g.setAttribute('contour', new THREE.Float32BufferAttribute(ct, 1));
+ g.setIndex(idx); g.computeVertexNormals();
+ // leg thickness at the hip, knee and ankle, for the cloth to collide with
+ const legR = {};
+ for (const sd of ['L', 'R']) {
+  const hp = jointPos(`upperleg01.${sd}____head`), kn = jointPos(`lowerleg01.${sd}____head`), an = jointPos(`foot.${sd}____head`), sg = sd === 'L' ? 1 : -1;
+  const meas = (a, b, t0, t1) => { const ab = b.clone().sub(a), L2 = ab.lengthSq(), q = new THREE.Vector3(), ds = []; for (let v = 0; v < N; v++) { if (KIND[v] !== K.leg || Math.sign(POS[v * 3]) !== sg) continue; q.fromArray(POS, v * 3).sub(a); const t = q.dot(ab) / L2; if (t < t0 || t > t1) continue; ds.push(q.addScaledVector(ab, -t).length()); } ds.sort((x, y) => x - y); return ds.length ? ds[Math.floor(ds.length * .9)] : H * .04; };
+  legR[sd] = [meas(hp, kn, .15, .3), meas(hp, kn, .8, .95), meas(kn, an, .85, 1)];
+ }
+ // the seat: a capsule between the hip joints, as thick as the bottom and hips around it
+ { const a = jointPos('upperleg01.L____head'), b = jointPos('upperleg01.R____head'), ab = b.clone().sub(a), q = new THREE.Vector3(), ds = [];
+   let zs = 0, zn = 0; for (let v = 0; v < N; v++) { if ((KIND[v] !== K.torso && KIND[v] !== K.leg) || Math.abs(POS[v * 3 + 1] - a.y) > H * .03 || Math.abs(POS[v * 3]) > Math.abs(a.x)) continue; zs += POS[v * 3 + 2]; zn++; }
+   const zc = zn ? zs / zn : a.z; a.z = b.z = zc; a.x *= .6; b.x *= .6; ab.subVectors(b, a);
+   for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso && KIND[v] !== K.leg) continue; const y = POS[v * 3 + 1]; if (Math.abs(y - a.y) > H * .03) continue; q.fromArray(POS, v * 3).sub(a); const t = clamp(q.dot(ab) / ab.lengthSq(), 0, 1); ds.push(q.addScaledVector(ab, -t).length()); }
+   ds.sort((x, y) => x - y); legR.seat = [a.toArray(), b.toArray(), ds.length ? ds[Math.floor(ds.length * .5)] : H * .06]; }
+ g.userData = { skirt:true, rest: new Float32Array(pos), meta: new Float32Array(si), rings: RINGS, seg: SEG, legR, off, key:'' };
+ const m = new THREE.Mesh(g, garmentMat(p)); m.castShadow = true; m.frustumCulled = false; m.userData.piece = p.id; fig.add(m); garments.push(m);
+ if (inked()) { const o2 = new THREE.Mesh(g, outlineMat()); o2.frustumCulled = false; fig.add(o2); garmentOL.push(o2); }
+ clothSim(m, true); g.userData.key = '';
 }
-function rebuildSkirts() {
- for (const o of garmentOL.filter(o => o.geometry.userData.skirt)) { fig.remove(o); o.material.dispose(); garmentOL.splice(garmentOL.indexOf(o), 1); }
- for (const m of garments.filter(m => m.geometry.userData.skirt)) { fig.remove(m); m.geometry.dispose(); m.material.dispose(); garments.splice(garments.indexOf(m), 1); }
- for (const p of st.outfit) if (['skirt', 'dress'].includes(TYPES[p.type].kind)) skirtMesh(p);
- colorClothes();
+// ---------- cloth: skirts and dresses hang from the hips and drape over the legs ----------
+const _w = new THREE.Vector3(), _a = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _inv = new THREE.Matrix4();
+function clothSim(m, force, quick) {
+ const g = m.geometry, u = g.userData, key = JSON.stringify(['hips','spine','hipL','hipR','kneeL','kneeR','ankleL','ankleR'].map(j => st.pose[j] || 0));
+ if (!force && key === u.key && !(u.quick && !quick)) return; u.key = key; u.quick = !!quick;
+ fig.updateMatrixWorld(true); _inv.copy(fig.matrixWorld).invert();
+ const RN = u.rings, SG = u.seg + 1, n = (RN + 1) * SG, rest = u.rest, meta = u.meta, X = g.attributes.position.array;
+ const mat = bi => new THREE.Matrix4().multiplyMatrices(bones[bi].matrixWorld, skeleton.boneInverses[bi]).premultiply(_inv).multiply(mesh.bindMatrix).elements;
+ const M = [BI.root, BI['upperleg01.L'], BI['upperleg01.R']].map(mat);
+ const xf = (e, x, y, z, w, o) => { o[0] += (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; o[1] += (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; o[2] += (e[2] * x + e[6] * y + e[10] * z + e[14]) * w; };
+ // starting guess: blend between the hips and each thigh
+ const lead0 = clamp(((st.pose.hipL || [0])[0] - (st.pose.hipR || [0])[0]) / 35, -1, 1) * .7, acc = [0, 0, 0];
+ for (let v = 0; v < n; v++) {
+  const sx = meta[v * 4], cz = meta[v * 4 + 1], down = meta[v * 4 + 2], lead = lead0 * (cz >= 0 ? 1 : -1) * (1 - Math.abs(sx));
+  const dd = clamp(down / .3, 0, 1), wd = dd * dd * (3 - 2 * dd), sd = clamp((sx + lead + .35) / .7, 0, 1), side = sd * sd * (3 - 2 * sd), wl = wd * side, wr = wd * (1 - side), w0 = Math.max(0, 1 - wl - wr);
+  const x = rest[v * 3], y = rest[v * 3 + 1], z = rest[v * 3 + 2]; acc[0] = acc[1] = acc[2] = 0;
+  if (w0) xf(M[0], x, y, z, w0, acc); if (wl) xf(M[1], x, y, z, wl, acc); if (wr) xf(M[2], x, y, z, wr, acc);
+  X[v * 3] = acc[0]; X[v * 3 + 1] = acc[1]; X[v * 3 + 2] = acc[2];
+ }
+ // waistband pinned to the pelvis, hips hold their shape softly, the rest hangs
+ const pin = new Uint8Array(n), hold = new Float32Array(n);
+ for (let v = 0; v < n; v++) { const r = Math.floor(v / SG), down = meta[v * 4 + 2]; if (r <= 1) pin[v] = 1; else hold[v] = down < .3 ? .35 * (1 - down / .3) : 0; }
+ const P0 = new Float32Array(X), Xp = new Float32Array(X);
+ // "out" from the pelvis for each point, to lift cloth over a leg instead of splitting around it
+ const e0 = M[0], OUT = new Float32Array(n * 3);
+ for (let v = 0; v < n; v++) { const a = meta[v * 4], c = meta[v * 4 + 1]; let ox = e0[0] * a + e0[8] * c, oy = e0[1] * a + e0[9] * c, oz = e0[2] * a + e0[10] * c; const l = Math.hypot(ox, oy, oz) || 1; OUT[v * 3] = ox / l; OUT[v * 3 + 1] = oy / l; OUT[v * 3 + 2] = oz / l; }
+ // legs as tapered capsules: [p0x,p0y,p0z, abx,aby,abz, |ab|², r0, r1]
+ const CP = [];
+ for (const sd of ['L', 'R']) {
+  const jp = b => new THREE.Vector3().setFromMatrixPosition(bones[BI[b]].matrixWorld).applyMatrix4(_inv);
+  const hp = jp(`upperleg01.${sd}`), kn = jp(`lowerleg01.${sd}`), an = jp(`foot.${sd}`), R3 = u.legR[sd], pad = u.off + R.H * .003;
+  for (const [a, b, r0, r1] of [[hp, kn, R3[0] + pad, R3[1] + pad], [kn, an, R3[1] + pad, R3[2] + pad]]) { const ab = b.clone().sub(a); CP.push(a.x, a.y, a.z, ab.x, ab.y, ab.z, ab.lengthSq(), r0, r1); }
+ }
+ { const [ra, rb, rs] = u.legR.seat, a = [0, 0, 0], b = [0, 0, 0]; xf(M[0], ra[0], ra[1], ra[2], 1, a); xf(M[0], rb[0], rb[1], rb[2], 1, b); const sr = rs + u.off + R.H * .003; CP.push(a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2], (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2, sr, sr); }
+ const NC = CP.length / 9;
+ // constraints, built once per skirt: rings keep their length, verticals and diagonals resist stretch, skip-one links resist bending
+ if (!u.C) {
+  const dist = (a, b) => Math.hypot(rest[a * 3] - rest[b * 3], rest[a * 3 + 1] - rest[b * 3 + 1], rest[a * 3 + 2] - rest[b * 3 + 2]), L = [];
+  // the last column duplicates the first (texture seam), so links wrap around to column 0 and the seam can't open
+  const S = SG - 1, id = (r, c) => r * SG + ((c % S) + S) % S;
+  for (let r = 0; r <= RN; r++) for (let c = 0; c < S; c++) L.push(id(r, c), id(r, c + 1), 0, id(r, c), id(r, c + 2), 2);
+  for (let r = 0; r < RN; r++) for (let c = 0; c < S; c++) { L.push(id(r, c), id(r + 1, c), 1, id(r, c), id(r + 1, c + 1), 1, id(r, c + 1), id(r + 1, c), 1); if (r < RN - 1) L.push(id(r, c), id(r + 2, c), 2); }
+  const k = L.length / 3; u.C = { A: new Int32Array(k), B: new Int32Array(k), L: new Float32Array(k), T: new Uint8Array(k) };
+  for (let i = 0; i < k; i++) { u.C.A[i] = L[i * 3]; u.C.B[i] = L[i * 3 + 1]; u.C.T[i] = L[i * 3 + 2]; u.C.L[i] = dist(L[i * 3], L[i * 3 + 1]); }
+ }
+ const { A, B, L: CL, T } = u.C, NCo = A.length, IM = new Float32Array(n); for (let v = 0; v < n; v++) IM[v] = pin[v] ? 0 : 1;
+ for (let r = 0; r <= RN; r++) pin[r * SG + SG - 1] = 1; // seam copies are driven by column 0
+ const was = new Uint8Array(n * NC), touched = new Uint8Array(n), grav = R.H * .0006;
+ const capHit = (v, ci, push, entering) => {
+  const o = ci * 9, px = X[v * 3] - CP[o], py = X[v * 3 + 1] - CP[o + 1], pz = X[v * 3 + 2] - CP[o + 2], ax = CP[o + 3], ay = CP[o + 4], az = CP[o + 5];
+  const t = clamp((px * ax + py * ay + pz * az) / CP[o + 6], 0, 1), rr = CP[o + 7] + (CP[o + 8] - CP[o + 7]) * t;
+  const dx = px - ax * t, dy = py - ay * t, dz = pz - az * t, dl = Math.hypot(dx, dy, dz); if (dl >= rr) return false; if (!push) return true;
+  if (!entering && dl > 1e-6) { const f = (rr - dl) / dl; X[v * 3] += dx * f; X[v * 3 + 1] += dy * f; X[v * 3 + 2] += dz * f; return true; }
+  // started inside: leave along "out" (or up, when "out" runs along the leg)
+  const il = 1 / Math.sqrt(CP[o + 6]), nx = ax * il, ny = ay * il, nz = az * il;
+  let ox = OUT[v * 3], oy = OUT[v * 3 + 1], oz = OUT[v * 3 + 2], od = ox * nx + oy * ny + oz * nz; ox -= nx * od; oy -= ny * od; oz -= nz * od;
+  let ol = Math.hypot(ox, oy, oz); if (ol < .35) { ox = -nx * ny; oy = 1 - ny * ny; oz = -nz * ny; ol = Math.hypot(ox, oy, oz); }
+  if (ol < 1e-6) return true; ox /= ol; oy /= ol; oz /= ol;
+  const bq = dx * ox + dy * oy + dz * oz, s = -bq + Math.sqrt(Math.max(0, bq * bq - (dl * dl - rr * rr)));
+  X[v * 3] += ox * s; X[v * 3 + 1] += oy * s; X[v * 3 + 2] += oz * s; return true;
+ };
+ const ITS = quick ? 14 : 40, PASS = quick ? 3 : 5;
+ for (let it = 0; it < ITS; it++) {
+  for (let v = 0; v < n; v++) { if (pin[v]) continue; for (let ci = 0; ci < NC; ci++) was[v * NC + ci] = capHit(v, ci, false) ? 1 : 0; }
+  for (let v = 0; v < n; v++) { if (pin[v]) continue; const h = touched[v] ? 0 : hold[v]; for (let k = 0; k < 3; k++) { const i = v * 3 + k, x = X[i], vel = (x - Xp[i]) * .6; Xp[i] = x; X[i] = x + vel - (k === 1 ? grav : 0) + (P0[i] - x) * h; } }
+  for (let pass = 0; pass < PASS; pass++) {
+   for (let c = 0; c < NCo; c++) {
+    const a = A[c], b = B[c], wa = IM[a], wb = IM[b], ws = wa + wb; if (!ws) continue;
+    const dx = X[b * 3] - X[a * 3], dy = X[b * 3 + 1] - X[a * 3 + 1], dz = X[b * 3 + 2] - X[a * 3 + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9, ty = T[c];
+    if (ty === 1 && d <= CL[c]) continue;
+    const e = (d - CL[c]) / d * (ty === 0 ? .95 : ty === 1 ? 1 : .15) / ws;
+    X[a * 3] += dx * e * wa; X[a * 3 + 1] += dy * e * wa; X[a * 3 + 2] += dz * e * wa; X[b * 3] -= dx * e * wb; X[b * 3 + 1] -= dy * e * wb; X[b * 3 + 2] -= dz * e * wb;
+   }
+   for (let r = 0; r <= RN; r++) { const a = r * SG, b = a + SG - 1; for (let k = 0; k < 3; k++) X[b * 3 + k] = X[a * 3 + k]; }
+   for (let v = 0; v < n; v++) { if (pin[v]) continue; let hit = false; for (let ci = 0; ci < NC; ci++) if (capHit(v, ci, true, was[v * NC + ci])) hit = true; if (hit) { touched[v] = 1; for (let k = 0; k < 3; k++) Xp[v * 3 + k] += (X[v * 3 + k] - Xp[v * 3 + k]) * .8; } }
+  }
+ }
+ // last: push cloth off the real skin (hips, bottom, thighs), using the posed body surface
+ if (!quick) {
+  // relax creases where the cloth folds onto itself (Taubin: smooth without shrinking), then clear the skin again
+  const S = SG - 1, Y = new Float32Array(n * 3);
+  for (let it = 0; it < 12; it++) {
+   const lam = it % 2 ? -.53 : .5; Y.set(X);
+   for (let r = 1; r < RN; r++) for (let c = 0; c < S; c++) {
+    const v = r * SG + c; if (pin[v]) continue; const l = r * SG + (c + S - 1) % S, rr = r * SG + (c + 1) % S, up = v - SG, dn = v + SG;
+    for (let k = 0; k < 3; k++) X[v * 3 + k] += ((Y[l * 3 + k] + Y[rr * 3 + k] + Y[up * 3 + k] + Y[dn * 3 + k]) / 4 - Y[v * 3 + k]) * lam;
+   }
+  }
+  skinPush(X, n, pin, u.off + R.H * .007);
+ }
+ for (let r = 0; r <= RN; r++) { const a = r * SG, b = a + SG - 1; for (let k = 0; k < 3; k++) X[b * 3 + k] = X[a * 3 + k]; }
+ g.attributes.position.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+}
+// posed body surface near the skirt, in figure space, hashed for nearest-point lookups
+function skinPush(X, n, pin, pad) {
+ const SW = geo.attributes.skinWeight.array, SI = geo.attributes.skinIndex.array, NR = geo.attributes.normal.array, mats = new Map();
+ const mat = bi => { let e = mats.get(bi); if (!e) { e = new THREE.Matrix4().multiplyMatrices(bones[bi].matrixWorld, skeleton.boneInverses[bi]).premultiply(_inv).multiply(mesh.bindMatrix).elements; mats.set(bi, e); } return e; };
+ const cell = R.H * .02, grid = new Map(), BP = [], BN = [];
+ const y0 = R.crotch - (R.hipY - R.ankleY) * .75, y1 = R.neckY;
+ for (let v = 0; v < N; v++) {
+  const k = KIND[v]; if (k !== K.torso && k !== K.leg) continue; const ry = POS[v * 3 + 1]; if (ry < y0 || ry > y1) continue;
+  let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
+  for (let j = 0; j < 4; j++) { const w = SW[v * 4 + j]; if (!w) continue; const e = mat(SI[v * 4 + j]), x = POS[v * 3], y = POS[v * 3 + 1], z = POS[v * 3 + 2], a = NR[v * 3], b = NR[v * 3 + 1], c = NR[v * 3 + 2];
+   px += (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; py += (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; pz += (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+   nx += (e[0] * a + e[4] * b + e[8] * c) * w; ny += (e[1] * a + e[5] * b + e[9] * c) * w; nz += (e[2] * a + e[6] * b + e[10] * c) * w; }
+  const l = Math.hypot(nx, ny, nz) || 1, i = BP.length / 3; BP.push(px, py, pz); BN.push(nx / l, ny / l, nz / l);
+  const key = Math.floor(px / cell) + ',' + Math.floor(py / cell) + ',' + Math.floor(pz / cell); let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(i);
+ }
+ for (let v = 0; v < n; v++) {
+  if (pin[v]) continue; const x = X[v * 3], y = X[v * 3 + 1], z = X[v * 3 + 2], cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
+  let best = -1, bd = cell * cell * 2.2;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const a = grid.get((cx + i) + ',' + (cy + j) + ',' + (cz + k)); if (!a) continue; for (const b of a) { const d = (BP[b * 3] - x) ** 2 + (BP[b * 3 + 1] - y) ** 2 + (BP[b * 3 + 2] - z) ** 2; if (d < bd) { bd = d; best = b; } } }
+  if (best < 0) continue;
+  const s = (x - BP[best * 3]) * BN[best * 3] + (y - BP[best * 3 + 1]) * BN[best * 3 + 1] + (z - BP[best * 3 + 2]) * BN[best * 3 + 2];
+  if (s < pad) { const f = pad - s; X[v * 3] += BN[best * 3] * f; X[v * 3 + 1] += BN[best * 3 + 1] * f; X[v * 3 + 2] += BN[best * 3 + 2] * f; }
+ }
 }
 function buildClothes() {
  for (const o of garmentOL) { fig.remove(o); o.material.dispose(); } garmentOL = [];
- skirtKey = JSON.stringify([st.pose.hipL, st.pose.hipR]);
  for (const m of garments) { fig.remove(m); m.geometry.dispose(); m.material.dispose(); }
  garments = [];
  if (!R.H) return;
@@ -1222,7 +1345,7 @@ function colorClothes() {
 const clothesOpen = () => !$('#p-clothes').hidden;
 function boxAll() {
  const b = skinnedBox();
- for (const m of garments) { m.computeBoundingBox(); b.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld)); m.boundingBox = null; m.boundingSphere = null; }
+ for (const m of garments) { if (!m.isSkinnedMesh) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld)); continue; } m.computeBoundingBox(); b.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld)); m.boundingBox = null; m.boundingSphere = null; }
  return b;
 }
 
@@ -1379,7 +1502,7 @@ function bakeLive(i) {
   for (const k in src.attributes) if (!['skinIndex', 'skinWeight', 'position', 'normal'].includes(k)) out.setAttribute(k, src.attributes[k].clone());
   if (src.index) out.setIndex(src.index.clone());
   out.userData = { vj: src.userData.vj, skirt: src.userData.skirt, piece: m.userData.piece };
-  for (let j = 0; j < n; j++) { v.fromBufferAttribute(src.attributes.position, j); m.applyBoneTransform(j, v); v.applyMatrix4(m.matrixWorld); P[j * 3] = v.x; P[j * 3 + 1] = v.y; P[j * 3 + 2] = v.z; }
+  for (let j = 0; j < n; j++) { v.fromBufferAttribute(src.attributes.position, j); if (m.isSkinnedMesh) m.applyBoneTransform(j, v); v.applyMatrix4(m.matrixWorld); P[j * 3] = v.x; P[j * 3 + 1] = v.y; P[j * 3 + 2] = v.z; }
   out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.computeVertexNormals();
   const piece = m.userData.piece && st.outfit.find(q => q.id === m.userData.piece);
   const b = new THREE.Mesh(out, piece ? garmentMat(piece) : mat); b.castShadow = true; b.receiveShadow = m.receiveShadow; g.add(b);
@@ -1459,6 +1582,8 @@ if (/[?&]qa\b/.test(location.search)) {
   pose(name) { setPose(PRESETS[name], name); },
   raw(p) { st.pose = p; applyPose(); },
   shape() { shapeBody(); },
+  simMs(q) { const m = garments.find(g => g.geometry.userData.skirt); if (!m) return -1; const t = performance.now(); clothSim(m, true, q); return Math.round(performance.now() - t); },
+  settle() { clearTimeout(clothT); for (const m of garments) if (m.geometry.userData.skirt) clothSim(m, true); render(); },
   vis(b) { mesh.visible = b; render(); },
   st() { return st; },
   set(o) {
