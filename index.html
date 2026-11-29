@@ -893,7 +893,7 @@ function scoreFor(p) {
   let s = -1;
   if (k === 0) { sc[v] = -1; continue; }
   if (kind === 'top') {
-   if (k === K.arm || k === K.hand) s = T.tank ? Math.min(Math.abs(x) - H * .042, H * .075 - Math.abs(x)) / (H * .2) : optVal('sleeve', o.sleeve) - AT[v];
+   if (k === K.arm || k === K.hand) s = T.tank ? Math.min(Math.abs(x) - H * .042, H * .075 - Math.abs(x), (geo.attributes.normal.array[v * 3 + 1] - .25) * H * .1) / (H * .2) : optVal('sleeve', o.sleeve) - AT[v];
    else {
     const hem = T.kind === 'dress' ? .26 : optVal('topLen', o.topLen), front = clamp((z - (R.eyeZ - H * .1)) / (H * .03), 0, 1);
     let neckCut = T.tank ? 1.15 : .975;
@@ -1048,7 +1048,7 @@ function shellMesh(p, sc) {
    const j = J0[POS[v * 3] >= 0 ? 'L' : 'R']; pv.fromArray(POS, v * 3);
    const back = clamp(-NR[v * 3 + 2] * 2, 0, 1), front = clamp(NR[v * 3 + 2] * 2, 0, 1);
    const side = clamp(Math.abs(NR[v * 3]) * 2, 0, 1), e = fall(pv.distanceTo(j.sh), H * .07) + fall(pv.distanceTo(j.el), H * .04) * front + fall(pv.distanceTo(j.hp), H * .08) + fall(pv.distanceTo(j.kn), H * .045) * back ;
-   const eb = k === K.torso ? fall(pv.distanceTo(j.bu), H * .1) * side * bustK * .014 * clamp(R.H / 1.69, .5, 1.1) : 0;
+   const eb = k === K.torso ? fall(pv.distanceTo(j.bu), H * .14) * side * bustK * .02 * clamp(R.H / 1.69, .5, 1.1) : 0;
    if (e > 0 || eb > 0) { const f = e0 * Math.min(e, 1.2) + eb; Q[v * 3] += NR[v * 3] * f; Q[v * 3 + 1] += NR[v * 3 + 1] * f; Q[v * 3 + 2] += NR[v * 3 + 2] * f; }
   }
  }
@@ -1091,6 +1091,29 @@ function shellMesh(p, sc) {
     ph = t * armL / (.04 * scl) * TAU + Math.cos(th * 2) * 1.5;
    }
    if (amp > 0) { const f = amp * foldK * (.5 + .5 * Math.sin(ph)); Q[v * 3] += NR[v * 3] * f; Q[v * 3 + 1] += NR[v * 3 + 1] * f; Q[v * 3 + 2] += NR[v * 3 + 2] * f; }
+  }
+ }
+ // necklines and armholes hug the skin, so you can't see down inside the top when the body tips or the arm lifts
+ if (kd === 'top' || kd === 'dress') {
+  const T = TYPES[p.type], hem = kd === 'dress' ? .26 : optVal('topLen', p.opts.topLen), open = T.tank || optVal('sleeve', p.opts.sleeve) < 0;
+  const floor = off * .3, band = .035 * clamp(R.H / 1.69, .5, 1.1), dist = new Float32Array(N).fill(1e9), heap = [];
+  const pushH = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i) { const pi = (i - 1) >> 1; if (heap[pi][0] <= heap[i][0]) break; [heap[pi], heap[i]] = [heap[i], heap[pi]]; i = pi; } };
+  const popH = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  for (let v = 0; v < N; v++) {
+   if (!act[v] || sc[v] <= 0) continue; const k = KIND[v];
+   let edge = false; for (let j = NB.off[v]; j < NB.off[v + 1]; j++) if (sc[NB.list[j]] <= 0) { edge = true; break; }
+   if (!edge) continue;
+   const isHem = (k === K.arm || k === K.hand) ? !open : (k === K.torso && Math.abs(TY[v] - hem) < .06) || k === K.leg;
+   if (!isHem) { dist[v] = 0; pushH(0, v); }
+  }
+  while (heap.length) {
+   const [d, v] = popH(); if (d > dist[v] || d > band) continue;
+   for (let j = NB.off[v]; j < NB.off[v + 1]; j++) { const u = NB.list[j]; if (!act[u]) continue; const nd = d + Math.hypot(POS[u * 3] - POS[v * 3], POS[u * 3 + 1] - POS[v * 3 + 1], POS[u * 3 + 2] - POS[v * 3 + 2]); if (nd < dist[u]) { dist[u] = nd; pushH(nd, u); } }
+  }
+  for (let v = 0; v < N; v++) {
+   if (!act[v] || dist[v] >= band || sc[v] < -.05) continue;
+   const t = clamp(dist[v] / band, 0, 1), w = t * t * (3 - 2 * t);
+   for (let k = 0; k < 3; k++) { const base = POS[v * 3 + k] + NR[v * 3 + k] * floor; Q[v * 3 + k] = base + (Q[v * 3 + k] - base) * w; }
   }
  }
  const P = (v, k) => Q[v * 3 + k];
@@ -1423,6 +1446,7 @@ if (/[?&]qa\b/.test(location.search)) {
   pose(name) { setPose(PRESETS[name], name); },
   raw(p) { st.pose = p; applyPose(); },
   shape() { shapeBody(); },
+  vis(b) { mesh.visible = b; render(); },
   st() { return st; },
   set(o) {
    if (o.body) st.body = { ...DEF.body, ...o.body };
