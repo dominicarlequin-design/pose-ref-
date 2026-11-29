@@ -268,7 +268,7 @@ const PRESETS = {
 };
 
 const KEY = 'poseref-v2';
-const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false }, outfit: [], saved: {} };
+const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5, butt:.5 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false }, outfit: [], saved: {} };
 let st = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view }, outfit: s.outfit || [], saved: s.saved || {} }; } catch (e) {}
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }, 300); };
@@ -343,13 +343,15 @@ function macroWeights(b) {
  }
  return out;
 }
-// adult bust shape (MakeHuman breast targets); applies from age 18, scaled by how female the body type is
+// adult bust and buttocks shape (MakeHuman targets); applies from age 18, on every body type
 function bustWeights(b) {
- const adult = clamp((b.age - 16) / 2, 0, 1), young = clamp((ageToV(b.age) - .1875) * 3.2, 0, 1), base = (1 - b.gender) * young * adult;
+ const adult = clamp((b.age - 16) / 2, 0, 1), young = clamp((ageToV(b.age) - .1875) * 3.2, 0, 1), base = young * adult;
  if (base < 1e-4 || !BR) return [];
  const tri = x => x < .5 ? { min:1 - 2 * x, average:2 * x, max:0 } : { min:0, average:2 - 2 * x, max:2 * x - 1 };
  const mu = tri(b.muscle), wt = tri(b.weight), cup = tri(b.bust ?? .5), fm = tri(b.firm ?? .5), out = [];
- for (const m in mu) for (const w in wt) for (const c in cup) for (const f in fm) { const x = base * mu[m] * wt[w] * cup[c] * fm[f]; if (x > 1e-4) out.push([`${m}muscle-${w}weight-${c}cup-${f}firmness`, x]); }
+ for (const m in mu) for (const w in wt) for (const c in cup) for (const f in fm) { const x = base * mu[m] * wt[w] * cup[c] * fm[f] * (c === 'min' ? 1 - b.gender : 1); if (x > 1e-4) out.push([`${m}muscle-${w}weight-${c}cup-${f}firmness`, x]); }
+ const bt = b.butt ?? .5;
+ if (bt < .5) out.push(['buttocks-decr', base * (1 - 2 * bt)]); else if (bt > .5) out.push(['buttocks-incr', base * (2 * bt - 1)]);
  return out;
 }
 const _v = new THREE.Vector3();
@@ -559,12 +561,13 @@ const sW = slider({ label:'Weight', min:0, max:1, step:.02, value:st.body.weight
 const sM = slider({ label:'Muscle', min:0, max:1, step:.02, value:st.body.muscle, undo:true, onChange:frame, fmt:x => x < .12 ? 'Very low' : x < .35 ? 'Low' : x < .65 ? 'Average' : x < .8 ? 'Toned' : x < .92 ? 'Muscular' : 'Very muscular', onInput:v => { st.body.muscle = v; shapeBody(); } });
 const sG = slider({ label:'Body type', min:0, max:1, step:.02, value:st.body.gender, undo:true, onChange:frame, fmt:band(['Female','Mostly female','Neutral','Mostly male','Male']), onInput:v => { st.body.gender = v; shapeBody(); syncNote(); } });
 const gNote = document.createElement('p'); gNote.className = 'note'; gNote.textContent = 'Body model: MakeHuman (CC0). Figures are smooth, like an art mannequin.';
-const sB = slider({ label:'Bust size', min:0, max:1, step:.02, value:st.body.bust ?? .5, undo:true, onChange:frame, fmt:x => x < .2 ? 'Small' : x < .42 ? 'Below average' : x < .58 ? 'Average' : x < .8 ? 'Full' : 'Very full', onInput:v => { st.body.bust = v; shapeBody(); } });
+const sB = slider({ label:'Bust / chest size', min:0, max:1, step:.02, value:st.body.bust ?? .5, undo:true, onChange:frame, fmt:x => x < .2 ? 'Small' : x < .42 ? 'Below average' : x < .58 ? 'Average' : x < .8 ? 'Full' : 'Very full', onInput:v => { st.body.bust = v; shapeBody(); } });
 const sF = slider({ label:'Bust shape', min:0, max:1, step:.02, value:st.body.firm ?? .5, undo:true, onChange:frame, fmt:x => x < .3 ? 'Soft' : x < .7 ? 'Natural' : 'Firm', onInput:v => { st.body.firm = v; shapeBody(); } });
+const sBt = slider({ label:'Buttocks', min:0, max:1, step:.02, value:st.body.butt ?? .5, undo:true, onChange:frame, fmt:x => x < .2 ? 'Flat' : x < .42 ? 'Small' : x < .58 ? 'Average' : x < .8 ? 'Full' : 'Very full', onInput:v => { st.body.butt = v; shapeBody(); } });
 const bNote = document.createElement('p'); bNote.className = 'note';
-$('#buildSl').append(sG, sW, sM, sB, sF, bNote, gNote);
-function syncBust() { const on = st.body.age >= 18; for (const w of [sB, sF]) { w.querySelector('input').disabled = !on; w.style.opacity = on ? 1 : .45; } bNote.textContent = on ? 'Bust shows on female and mixed body types.' : 'Bust sliders apply to adult bodies (18+).'; }
-function syncBody() { sB.set(st.body.bust ?? .5); sF.set(st.body.firm ?? .5); syncBust(); sAge.set(st.body.age); sW.set(st.body.weight); sM.set(st.body.muscle); sG.set(st.body.gender); syncNote(); syncAgeChips(); }
+$('#buildSl').append(sG, sW, sM, sB, sF, sBt, bNote, gNote);
+function syncBust() { const on = st.body.age >= 18; for (const w of [sB, sF, sBt]) { w.querySelector('input').disabled = !on; w.style.opacity = on ? 1 : .45; } bNote.textContent = on ? 'Bust and buttocks work on every body type.' : 'Bust and buttocks sliders apply to adult bodies (18+).'; }
+function syncBody() { sBt.set(st.body.butt ?? .5); sB.set(st.body.bust ?? .5); sF.set(st.body.firm ?? .5); syncBust(); sAge.set(st.body.age); sW.set(st.body.weight); sM.set(st.body.muscle); sG.set(st.body.gender); syncNote(); syncAgeChips(); }
 $('#resetBody').onclick = () => { pushUndo(); st.body = structuredClone(DEF.body); bodyChange(); syncBody(); toast('Body reset'); };
 
 // ---------- Pose tab ----------

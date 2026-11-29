@@ -148,6 +148,9 @@ for m in ("minmuscle", "averagemuscle", "maxmuscle"):
                 bnames.append(f"{m}-{w}-{c}-{fm}")
                 bidx.append(nz.astype(np.uint16))
                 bdel.append(d[nz])
+for nm, path in (("buttocks-decr", "targets/buttocks/buttocks-volume-decr.target"), ("buttocks-incr", "targets/buttocks/buttocks-volume-incr.target")):
+    d = load_target(os.path.join(DATA, path)); nz = np.nonzero(np.abs(d).sum(1) > 1e-6)[0]
+    bnames.append(nm); bidx.append(nz.astype(np.uint16)); bdel.append(d[nz])
 bmax = max(float(np.abs(x).max()) for x in bdel)
 bscale = bmax / 32000.0
 out = {"license": meta["license"], "scale": bscale, "names": bnames, "targets": [
