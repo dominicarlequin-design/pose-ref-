@@ -42,7 +42,7 @@ button:active{transform:scale(.97)}
 #stage.paper{background:radial-gradient(120% 80% at 50% 35%,#FBFAF6 0%,#EFECE4 100%)}
 #c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .pill{position:absolute;background:rgba(28,28,36,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 4px 18px #0006}
-#comp{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#comp,#perspSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
 #overlay{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;opacity:.45;filter:invert(1);mix-blend-mode:screen}
 #stage.paper #overlay{filter:none;mix-blend-mode:multiply}
 #overlay.photo{filter:none;mix-blend-mode:normal}
@@ -129,6 +129,7 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
  <div id="stage">
   <canvas id="c" aria-label="Posable figure. Drag to orbit, pinch to zoom, tap a body part to select it."></canvas>
   <img id="overlay" alt="" hidden>
+  <svg id="perspSvg" aria-hidden="true"></svg>
   <svg id="comp" aria-hidden="true"></svg>
   <div id="tag" class="pill"></div>
   <div id="ref" hidden><img alt="Your reference photo"><button aria-label="Hide photo"><span>×</span></button></div>
@@ -228,6 +229,8 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
     <p class="note">Head units counted down from the top of the head, measured standing. Red lines show where landmarks fall.</p>
     <label class="sw"><span>Cross-contour lines</span><input type="checkbox" role="switch" id="contours"></label>
     <label class="sw"><span>Floor grid</span><input type="checkbox" role="switch" id="grid"></label>
+    <label class="sw"><span>Horizon and vanishing points</span><input type="checkbox" role="switch" id="persp"></label>
+    <p class="note">The horizon is the camera's eye level. Lines run to the two vanishing points of the floor grid, and to a third when the camera tilts up or down.</p>
    </details>
    <details class="fg vg"><summary>Lens and foreshortening<small></small></summary>
     <div class="chips" id="lenses"></div>
@@ -241,6 +244,7 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
    </details>
    <details class="fg vg"><summary>Style and light<small></small></summary>
     <div class="chips" id="styles"></div>
+    <p class="note">Light</p><div class="chips" id="lightChips"></div>
     <div id="lightSl"></div>
    </details>
   </div>
@@ -434,7 +438,7 @@ const POSE_ROWS = [['Everyday', ['Stand','Relaxed','Walk','Run','Sit','Kneel','C
 const HAND_SHAPES = { relaxed:[.25, .3, .35, .4, .45], fist:[.9, 1, 1, 1, 1], open:[0, 0, 0, 0, 0], point:[.85, 0, 1, 1, 1], grip:[.55, .62, .62, .62, .62], peace:[.9, 0, 0, 1, 1] };
 
 const KEY = 'poseref-v2';
-const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5, butt:.5, head:1, legs:1, arms:1 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false, roll:0 }, outfit: [], saved: {}, face: {}, faceShape: 'none', skin: null, eye: '#5A3A22', look: { brow:'natural', browCol:'#2E2019', lip:null, lipAmt:.5, shadow:0, shadowCol:'#7A5C86', liner:0, blush:0, beard:'none', beardCol:null } };
+const DEF = { body:{ age:25, gender:.5, weight:.5, muscle:.5, bust:.5, firm:.5, butt:.5, head:1, legs:1, arms:1 }, pose: structuredClone(PRESETS.Stand), view:{ turn:0, style:'shaded', lightAz:35, lightEl:50, key:1.9, fill:.95, rimI:0, lightPreset:'Studio', persp:false, grid:true, lock:true, guide:true, comp:'off', frame:'full', flip:0, lens:50, contours:false, roll:0 }, outfit: [], saved: {}, face: {}, faceShape: 'none', skin: null, eye: '#5A3A22', look: { brow:'natural', browCol:'#2E2019', lip:null, lipAmt:.5, shadow:0, shadowCol:'#7A5C86', liner:0, blush:0, beard:'none', beardCol:null } };
 let st = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.body) st = { body:{ ...DEF.body, ...s.body }, pose: s.pose || {}, view:{ ...DEF.view, ...s.view }, outfit: s.outfit || [], saved: s.saved || {}, face: s.face || {}, faceShape: s.faceShape || 'none', skin: s.skin || null, eye: s.eye || '#5A3A22', look: { ...DEF.look, ...(s.look || {}) }, cast: s.cast, active: s.active }; } catch (e) {}
 if (!Array.isArray(st.cast) || !st.cast.length) { st.cast = [{ name:'A', x:0, z:0 }]; st.active = 0; }
@@ -451,9 +455,10 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(30, 1, .02, 60);
 const controls = new OrbitControls(camera, canvas);
 controls.minDistance = .3; controls.maxDistance = 20;
-controls.addEventListener('change', () => render());
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8478, .95));
-const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
+controls.addEventListener('change', () => { if (rim.intensity) placeRim(); render(); });
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8478, .95); scene.add(hemi);
+const rim = new THREE.DirectionalLight(0xdfe6ff, 0); scene.add(rim, rim.target); // back light that outlines the silhouette
+const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .035; sun.shadow.radius = 2;
 scene.add(sun, sun.target);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity:.2 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -601,7 +606,7 @@ const bones = META.bones.map(b => { const o = new THREE.Bone(); o.name = b.name;
 META.bones.forEach((b, i) => { if (b.parent >= 0) bones[b.parent].add(bones[i]); });
 const mesh = new THREE.SkinnedMesh(geo);
 makeMat();
-mesh.castShadow = true; mesh.frustumCulled = false;
+mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
 META.bones.forEach((b, i) => { if (b.parent < 0) mesh.add(bones[i]); });
 const skeleton = new THREE.Skeleton(bones);
 bodyOL = new THREE.SkinnedMesh(geo, outlineMat()); bodyOL.frustumCulled = false;
@@ -835,8 +840,10 @@ function applyPose() {
  fig.updateMatrixWorld(true);
  if (st.view.lock) { const b = boxAll(); fig.position.y -= b.min.y; fig.updateMatrixWorld(true); }
  mesh.boundingSphere = null; mesh.boundingBox = null;
+ clearTimeout(shadowT); shadowT = setTimeout(applyLight, 150); // refit the shadow map once the pose settles
  render();
 }
+let shadowT = 0;
 const CURL = -1;
 // ---------- muscles that flex with the pose ----------
 // each muscle: where it sits (limb, position along the limb, which side of the limb) and what makes it contract
@@ -939,11 +946,20 @@ function calibrateFingers() {
 }
 function skinnedBox() { mesh.computeBoundingBox(); const b = mesh.boundingBox.clone().applyMatrix4(mesh.matrixWorld); mesh.boundingBox = null; return b; }
 
+function placeRim() {
+ const t = controls.target, d = camera.position.clone().sub(t); d.y = 0; d.normalize(); const side = new THREE.Vector3(-d.z, 0, d.x), k = Math.sin(rad(st.view.lightAz)) >= 0 ? 1 : -1;
+ rim.position.copy(t).addScaledVector(d, -6).addScaledVector(side, 3 * k).add(new THREE.Vector3(0, 3, 0)); rim.target.position.copy(t);
+}
 function applyLight() {
  const az = rad(st.view.lightAz), el = rad(st.view.lightEl), r = 6;
  sun.position.set(Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r + D.H * .5, Math.cos(az) * Math.cos(el) * r);
- sun.target.position.set(0, D.H * .5, 0);
- const sc = sun.shadow.camera; sc.left = sc.bottom = -2.4; sc.right = sc.top = 2.4; sc.near = .1; sc.far = 14; sc.updateProjectionMatrix();
+ sun.target.position.set(0, D.H * .5, 0); sun.intensity = st.view.key ?? 1.9; hemi.intensity = st.view.fill ?? .95;
+ // the rim light sits behind the figure, opposite the key, a little above
+ rim.intensity = st.view.rimI ?? 0; placeRim();
+ // fit the shadow map tightly around the figures and their floor shadows, so shadow edges stay crisp
+ let rad2 = 1.2; try { const b = boxAll(); if (castGroup.children.length) b.union(new THREE.Box3().setFromObject(castGroup)); rad2 = b.getSize(new THREE.Vector3()).length() * .62 + .15; sun.target.position.copy(b.getCenter(new THREE.Vector3())); sun.position.add(sun.target.position).sub(new THREE.Vector3(0, D.H * .5, 0)); } catch (e) {}
+ const sc = sun.shadow.camera; sc.left = sc.bottom = -rad2; sc.right = sc.top = rad2; sc.near = .1; sc.far = 14; sc.updateProjectionMatrix();
+ floor.material.opacity = st.view.lightEl < 0 ? 0 : .2; // a light from below casts no shadow on the floor
  render();
 }
 function makeGrid() {
@@ -987,7 +1003,7 @@ function buildGuide() {
 }
 let raf = 0;
 function renderNow() { TONE.value = renderer.getPixelRatio() / 2; const rr = rad(st.view.roll || 0); if (rr) camera.rotateZ(rr); OL.uOW.value = camera.position.distanceTo(controls.target) * .0016 * Math.tan(rad(camera.fov / 2)) / Math.tan(rad(15)); renderer.render(scene, camera); if (rr) camera.rotateZ(-rr); }
-function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sizeLabels(); guide.rotation.y = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); renderNow(); }); }
+function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sizeLabels(); if (st.view.persp) drawPersp(); guide.rotation.y = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); renderNow(); }); }
 const stage = $('#stage');
 new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }).observe(stage);
 
@@ -1209,11 +1225,55 @@ chips($('#heights'), [['Low angle', -6], ['Eye level', 6], ['High angle', 40]], 
 const turnS = slider({ label:'Turn', min:-180, max:180, value:st.view.turn, fmt:x => Math.round(x) + '°', onInput:x => { st.view.turn = x; applyPose(); } }); $('#turnSl').append(turnS);
 function syncStyles() { chips($('#styles'), [['Shaded', 'shaded'], ['Toon', 'toon'], ['Ink', 'ink'], ['Line art', 'line'], ['Manga', 'manga'], ['Silhouette', 'silhouette']], s => s === st.view.style, s => { st.view.style = s; makeMat(); buildClothes(); colorize(); applyPose(); bakeOthers(); syncStyles(); save(); }); }
 syncStyles();
-$('#lightSl').append(
- slider({ label:'Direction', min:-180, max:180, value:st.view.lightAz, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightAz = x; applyLight(); } }),
- slider({ label:'Height', min:5, max:85, value:st.view.lightEl, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightEl = x; applyLight(); } }));
+// light setups artists use to study form: where the shadow shapes fall, and how hard their edges are
+const LIGHTS = [['Studio', { lightAz:35, lightEl:50, key:1.9, fill:.95, rimI:0 }], ['Rembrandt', { lightAz:55, lightEl:40, key:3, fill:.12, rimI:0 }],
+ ['Rim', { lightAz:30, lightEl:35, key:.7, fill:.12, rimI:3 }], ['Top', { lightAz:10, lightEl:84, key:3, fill:.1, rimI:0 }],
+ ['Under', { lightAz:0, lightEl:-50, key:3.2, fill:.08, rimI:0 }], ['Noir', { lightAz:85, lightEl:15, key:3.4, fill:.03, rimI:1.2 }], ['Overcast', { lightAz:20, lightEl:70, key:.55, fill:1.7, rimI:0 }]];
+const lightSl = {
+ lightAz: slider({ label:'Direction', min:-180, max:180, value:st.view.lightAz, fmt:x => Math.round(x) + '°', onInput:x => { st.view.lightAz = x; lightCustom(); } }),
+ lightEl: slider({ label:'Height', min:-60, max:85, value:st.view.lightEl, fmt:x => Math.round(x) + '°' + (x < 0 ? ' (below)' : ''), onInput:x => { st.view.lightEl = x; lightCustom(); } }),
+ key: slider({ label:'Key light', min:0, max:3.5, step:.05, value:st.view.key ?? 1.9, fmt:x => Math.round(x / 3.5 * 100) + '%', onInput:x => { st.view.key = x; lightCustom(); } }),
+ fill: slider({ label:'Fill (shadow brightness)', min:0, max:2, step:.05, value:st.view.fill ?? .95, fmt:x => Math.round(x / 2 * 100) + '%', onInput:x => { st.view.fill = x; lightCustom(); } }),
+ rimI: slider({ label:'Rim light', min:0, max:3, step:.05, value:st.view.rimI ?? 0, fmt:x => x ? Math.round(x / 3 * 100) + '%' : 'Off', onInput:x => { st.view.rimI = x; lightCustom(); } }) };
+$('#lightSl').append(...Object.values(lightSl));
+function lightCustom() { st.view.lightPreset = 'Custom'; syncLightChips(); applyLight(); save(); }
+function syncLightChips() { chips($('#lightChips'), LIGHTS.map(([n]) => [n, n]), n => n === st.view.lightPreset, n => { Object.assign(st.view, LIGHTS.find(l => l[0] === n)[1]); st.view.lightPreset = n; for (const k in lightSl) lightSl[k].set(st.view[k]); syncLightChips(); applyLight(); save(); toast(n + ' light'); }); }
+syncLightChips();
 const guideSw = $('#guide'); guideSw.checked = st.view.guide; guideSw.onchange = () => { st.view.guide = guideSw.checked; guide.visible = st.view.guide && !inFace; render(); save(); };
+const perspSw = $('#persp'); perspSw.checked = !!st.view.persp; perspSw.onchange = () => { st.view.persp = perspSw.checked; drawPersp(); save(); };
 const gridSw = $('#grid'); gridSw.checked = st.view.grid; gridSw.onchange = () => { st.view.grid = gridSw.checked; grid.visible = st.view.grid; render(); save(); };
+
+function drawPersp() {
+ const svg = $('#perspSvg'), W = stage.clientWidth, H = stage.clientHeight;
+ if (!st.view.persp || !W) { svg.innerHTML = ''; return; }
+ const rr = rad(st.view.roll || 0); if (rr) camera.rotateZ(rr); camera.updateMatrixWorld();
+ const cp = camera.position, far = 1e4, v = new THREE.Vector3();
+ // screen point of a direction's vanishing point (the end of the line, whichever way it points away from the camera)
+ const vp = d => { for (const sg of [1, -1]) { v.copy(d).multiplyScalar(sg * far).add(cp); const c = v.clone().applyMatrix4(camera.matrixWorldInverse); if (c.z < -1e-3) { v.project(camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; } } return null; };
+ const pt = p => { v.copy(p).project(camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
+ fig.updateMatrixWorld(true); const box = boxAll(), c = box.getCenter(new THREE.Vector3());
+ const marks = [new THREE.Vector3(c.x, box.max.y, c.z), new THREE.Vector3(c.x, (box.min.y + box.max.y) / 2, c.z), new THREE.Vector3(c.x, box.min.y, c.z)].map(pt);
+ const vx = vp(new THREE.Vector3(1, 0, 0)), vz = vp(new THREE.Vector3(0, 0, 1)), vy = vp(new THREE.Vector3(0, 1, 0));
+ // the horizon: through any two horizontal vanishing points (they all sit on it)
+ const h1 = vp(new THREE.Vector3(Math.cos(.3), 0, Math.sin(.3))), h2 = vp(new THREE.Vector3(Math.cos(1.9), 0, Math.sin(1.9)));
+ if (rr) { camera.rotateZ(-rr); camera.updateMatrixWorld(); }
+ const paper = $('#stage').classList.contains('paper'), col = paper ? '#6D28D9' : '#A78BFA', L = [], dots = [];
+ const ext = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1, k = (W + H) * 3 / n; return `M${a[0]} ${a[1]}L${b[0] + dx * k} ${b[1] + dy * k}`; };
+ let horizon = '';
+ if (h1 && h2) { const dx = h2[0] - h1[0], dy = h2[1] - h1[1], n = Math.hypot(dx, dy) || 1, k = (W + H) * 4 / n; horizon = `M${h1[0] - dx * k} ${h1[1] - dy * k}L${h1[0] + dx * k} ${h1[1] + dy * k}`; }
+ for (const p of [vx, vz]) if (p && Math.abs(p[0] - W / 2) < W * 8 && Math.abs(p[1] - H / 2) < H * 8) { L.push(ext(p, marks[0]), ext(p, marks[2])); dots.push(p); }
+ // third vanishing point (camera tilted up or down): two lines through the sides of the figure
+ if (vy && Math.abs(vy[1] - H / 2) < H * 6) { const sx = box.getSize(new THREE.Vector3()), sides = [new THREE.Vector3(c.x - sx.x / 2, c.y, c.z), new THREE.Vector3(c.x + sx.x / 2, c.y, c.z)].map(pt); for (const m of sides) L.push(ext(vy, m)); dots.push(vy); }
+ const inView = p => p[0] > -20 && p[0] < W + 20 && p[1] > -20 && p[1] < H + 20;
+ let label = '';
+ if (horizon && h1) { // label the horizon where it crosses the left edge
+  const dx = h2[0] - h1[0], dy = h2[1] - h1[1], t = Math.abs(dx) > 1e-6 ? (8 - h1[0]) / dx : 0, y = h1[1] + dy * t;
+  if (y > 12 && y < H - 12) label = `<text x="10" y="${y - 6}" fill="${col}" font-size="11" font-weight="700" letter-spacing=".06em">EYE LEVEL</text>`;
+  else label = `<text x="10" y="${y <= 12 ? 22 : H - 54}" fill="${col}" font-size="11" font-weight="700" letter-spacing=".06em">${y <= 12 ? '▲ EYE LEVEL IS ABOVE THE FRAME' : '▼ EYE LEVEL IS BELOW THE FRAME'}</text>`; }
+ svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+ svg.innerHTML = `<g fill="none" stroke-linecap="round"><path d="${L.join('')}" stroke="${col}" stroke-opacity=".38" stroke-width="1"/><path d="${horizon}" stroke="${col}" stroke-width="1.8"/></g>` + label +
+  dots.filter(inView).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="${col}"/><text x="${p[0] + 8}" y="${p[1] - 8}" fill="${col}" font-size="11" font-weight="700">VP</text>`).join('');
+}
 
 // ---------- foreshortening: lens (focal length on a 35mm frame) ----------
 // comic shots: framed from the head, keeping the current viewing direction
@@ -1306,7 +1366,7 @@ function syncComp() {
  chips($('#comps'), items, v => v === st.view.comp, v => { if (v === 'flip') st.view.flip = (st.view.flip + 1) % 4; else st.view.comp = v; syncComp(); save(); });
  drawComp();
 }
-new ResizeObserver(drawComp).observe(stage);
+new ResizeObserver(() => { drawComp(); drawPersp(); }).observe(stage);
 syncComp();
 
 // ---------- clothing: body-fitted pieces that follow shape and pose ----------
@@ -1453,7 +1513,7 @@ function garmentMat(p) {
  return patchMat(m, optVal('pattern', p.pattern), new THREE.Color(lum > .45 ? '#26262B' : '#F2F0EB'));
 }
 function skinned(g, p) {
- const m = new THREE.SkinnedMesh(g, garmentMat(p)); m.castShadow = true; m.frustumCulled = false; m.userData.piece = p.id;
+ const m = new THREE.SkinnedMesh(g, garmentMat(p)); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.userData.piece = p.id;
  fig.add(m); m.bind(skeleton, mesh.bindMatrix); garments.push(m);
  if (inked()) { const o = new THREE.SkinnedMesh(g, outlineMat()); o.frustumCulled = false; fig.add(o); o.bind(skeleton, mesh.bindMatrix); garmentOL.push(o); }
  return m;
@@ -1785,7 +1845,7 @@ function skirtMesh(p) {
    for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso && KIND[v] !== K.leg) continue; const y = POS[v * 3 + 1]; if (Math.abs(y - a.y) > H * .03) continue; q.fromArray(POS, v * 3).sub(a); const t = clamp(q.dot(ab) / ab.lengthSq(), 0, 1); ds.push(q.addScaledVector(ab, -t).length()); }
    ds.sort((x, y) => x - y); legR.seat = [a.toArray(), b.toArray(), ds.length ? ds[Math.floor(ds.length * .5)] : H * .06]; }
  g.userData = { skirt:true, rest: new Float32Array(pos), meta: new Float32Array(si), rings: RINGS, seg: SEG, legR, off, key:'' };
- const m = new THREE.Mesh(g, garmentMat(p)); m.castShadow = true; m.frustumCulled = false; m.userData.piece = p.id; fig.add(m); garments.push(m);
+ const m = new THREE.Mesh(g, garmentMat(p)); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.userData.piece = p.id; fig.add(m); garments.push(m);
  if (inked()) { const o2 = new THREE.Mesh(g, outlineMat()); o2.frustumCulled = false; fig.add(o2); garmentOL.push(o2); }
  clothSim(m, true); g.userData.key = '';
 }
@@ -2302,7 +2362,7 @@ $('#poseSave').onclick = () => { const n = cleanName($('#poseName').value, LIB.p
 $('#poseDel').onclick = () => { if (!curMyPose) return; delete LIB.poses[curMyPose]; saveLib(); toast(`Deleted “${curMyPose}”`); curMyPose = null; syncLibUI(); };
 $('#sceneSave').onclick = () => {
  const n = cleanName($('#sceneName').value, LIB.scenes, 'Scene ' + (Object.keys(LIB.scenes).length + 1)); storeActive();
- const V = st.view; LIB.scenes[n] = { cast: structuredClone(st.cast), active: st.active, view: { style:V.style, lens:V.lens, frame:V.frame, comp:V.comp, roll:V.roll || 0, lightAz:V.lightAz, lightEl:V.lightEl, grid:V.grid, guide:V.guide }, cam: { p: camera.position.toArray(), t: controls.target.toArray() } };
+ const V = st.view; LIB.scenes[n] = { cast: structuredClone(st.cast), active: st.active, view: { style:V.style, lens:V.lens, frame:V.frame, comp:V.comp, roll:V.roll || 0, lightAz:V.lightAz, lightEl:V.lightEl, key:V.key, fill:V.fill, rimI:V.rimI, lightPreset:V.lightPreset, persp:V.persp, grid:V.grid, guide:V.guide }, cam: { p: camera.position.toArray(), t: controls.target.toArray() } };
  if (saveLib()) { curScene = n; $('#sceneName').value = ''; syncLibUI(); toast(`Saved “${n}”`); }
 };
 $('#sceneDel').onclick = () => { if (!curScene) return; delete LIB.scenes[curScene]; saveLib(); toast(`Deleted “${curScene}”`); curScene = null; syncLibUI(); };
@@ -2311,7 +2371,7 @@ function loadScene(sc, name) {
  loadChar(st.active); makeMat(); shapeBody(); applyLight(); camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix();
  afterCastChange(`Loaded “${name}”`);
  if (sc.cam) { camera.position.fromArray(sc.cam.p); controls.target.fromArray(sc.cam.t); controls.update(); }
- syncStyles(); syncComp(); grid.visible = st.view.grid; guide.visible = st.view.guide; render();
+ syncStyles(); syncComp(); grid.visible = st.view.grid; guide.visible = st.view.guide; for (const k in lightSl) lightSl[k].set(st.view[k] ?? DEF.view[k]); syncLightChips(); $('#persp').checked = !!st.view.persp; drawPersp(); render();
 }
 // whole-body mirror: left and right swap, and every twist and tilt of the head and torso flips
 function mirrorPose(P) {

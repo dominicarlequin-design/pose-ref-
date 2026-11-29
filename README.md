@@ -21,6 +21,8 @@ A posable 3D mannequin for drawing reference. It works on iPhone, iPad and deskt
 - **Drag to pose:** press on a hand or foot and drag; the arm or leg follows (IK), within each joint's limits.
 - **Proportion styles:** Realistic, Heroic, Fashion, Manga and Chibi, plus head size, leg and arm length sliders. The head-unit guide updates as you change them.
 - **Sketch overlay (View tab):** lay a thumbnail or Procreate sketch over the figure at any opacity, flipped or behind it, to match a pose and camera.
+- **Lighting for form:** Studio, Rembrandt, Rim, Top, Under, Noir and Overcast presets, plus direction, height (down to below the figure), key, fill and rim sliders. The figure casts shadows on itself, so you can see the shadow shapes to ink.
+- **Horizon and vanishing points (View tab, Guides):** the camera's eye level and the vanishing points of the floor grid, plus a third when the camera tilts, drawn live over the stage.
 - **Libraries:** save your own poses and whole scenes (every character, outfit, pose and the camera) on the device.
 - **Mirror whole pose:** flips the pose left to right. Pose changes ease into place.
 - **Export:** PNG at screen size, 2048 px or 4096 px, with a studio, transparent or white background. Transparent drops straight onto a Procreate layer.
