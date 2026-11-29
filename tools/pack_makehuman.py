@@ -157,3 +157,76 @@ out = {"license": meta["license"], "scale": bscale, "names": bnames, "targets": 
     {"idx": base64.b64encode(i.tobytes()).decode(), "d": base64.b64encode(np.round(x / bscale).astype(np.int16).tobytes()).decode()} for i, x in zip(bidx, bdel)]}
 json.dump(out, open(os.path.join(OUT, "breast-data.json"), "w"), separators=(",", ":"))
 print("bust targets", len(bnames), "KB", round(os.path.getsize(os.path.join(OUT, "breast-data.json")) / 1e3))
+
+# ---- face and neck sliders (sparse; left/right pairs merged) ----
+FACE = {
+ # key: (decr, incr) target names relative to targets/, "*" = both l- and r-
+ "head-width": ("head/head-scale-horiz-decr", "head/head-scale-horiz-incr"),
+ "head-length": ("head/head-scale-vert-decr", "head/head-scale-vert-incr"),
+ "head-depth": ("head/head-scale-depth-decr", "head/head-scale-depth-incr"),
+ "head-fat": ("head/head-fat-decr", "head/head-fat-incr"),
+ "forehead-height": ("forehead/forehead-scale-vert-decr", "forehead/forehead-scale-vert-incr"),
+ "forehead-slope": ("forehead/forehead-trans-backward", "forehead/forehead-trans-forward"),
+ "temples": ("forehead/forehead-temple-decr", "forehead/forehead-temple-incr"),
+ "eye-size": ("eyes/*-eye-scale-decr", "eyes/*-eye-scale-incr"),
+ "eye-spacing": ("eyes/*-eye-trans-in", "eyes/*-eye-trans-out"),
+ "eye-height": ("eyes/*-eye-trans-down", "eyes/*-eye-trans-up"),
+ "eye-open": ("eyes/*-eye-height2-decr", "eyes/*-eye-height2-incr"),
+ "eye-tilt": ("eyes/*-eye-corner2-down", "eyes/*-eye-corner2-up"),
+ "eye-fold": ("eyes/*-eye-eyefold-down", "eyes/*-eye-eyefold-up"),
+ "epicanthus": ("eyes/*-eye-epicanthus-out", "eyes/*-eye-epicanthus-in"),
+ "eye-bags": ("eyes/*-eye-bag-decr", "eyes/*-eye-bag-incr"),
+ "brow-height": ("eyebrows/eyebrows-trans-down", "eyebrows/eyebrows-trans-up"),
+ "brow-angle": ("eyebrows/eyebrows-angle-down", "eyebrows/eyebrows-angle-up"),
+ "nose-size": ("nose/nose-volume-decr", "nose/nose-volume-incr"),
+ "nose-width": ("nose/nose-scale-horiz-decr", "nose/nose-scale-horiz-incr"),
+ "nose-length": ("nose/nose-scale-vert-decr", "nose/nose-scale-vert-incr"),
+ "nose-depth": ("nose/nose-scale-depth-decr", "nose/nose-scale-depth-incr"),
+ "nose-hump": ("nose/nose-hump-decr", "nose/nose-hump-incr"),
+ "nose-tip": ("nose/nose-point-down", "nose/nose-point-up"),
+ "nostrils": ("nose/nose-nostrils-width-decr", "nose/nose-nostrils-width-incr"),
+ "mouth-width": ("mouth/mouth-scale-horiz-decr", "mouth/mouth-scale-horiz-incr"),
+ "upper-lip": ("mouth/mouth-upperlip-volume-decr", "mouth/mouth-upperlip-volume-incr"),
+ "lower-lip": ("mouth/mouth-lowerlip-volume-decr", "mouth/mouth-lowerlip-volume-incr"),
+ "mouth-corners": ("mouth/mouth-angles-down", "mouth/mouth-angles-up"),
+ "cupids-bow": ("mouth/mouth-cupidsbow-decr", "mouth/mouth-cupidsbow-incr"),
+ "mouth-height": ("mouth/mouth-trans-down", "mouth/mouth-trans-up"),
+ "jaw-width": ("chin/chin-bones-decr", "chin/chin-bones-incr"),
+ "chin-width": ("chin/chin-width-decr", "chin/chin-width-incr"),
+ "chin-height": ("chin/chin-height-decr", "chin/chin-height-incr"),
+ "chin-forward": ("chin/chin-prominent-decr", "chin/chin-prominent-incr"),
+ "jaw-forward": ("chin/chin-prognathism-decr", "chin/chin-prognathism-incr"),
+ "chin-cleft": ("chin/chin-cleft-decr", "chin/chin-cleft-incr"),
+ "cheekbones": ("cheek/*-cheek-bones-decr", "cheek/*-cheek-bones-incr"),
+ "cheek-fullness": ("cheek/*-cheek-volume-decr", "cheek/*-cheek-volume-incr"),
+ "cheek-hollows": ("cheek/*-cheek-inner-decr", "cheek/*-cheek-inner-incr"),
+ "cheek-height": ("cheek/*-cheek-trans-down", "cheek/*-cheek-trans-up"),
+ "ear-size": ("ears/*-ear-scale-decr", "ears/*-ear-scale-incr"),
+ "ear-out": ("ears/*-ear-wing-decr", "ears/*-ear-wing-incr"),
+ "ear-angle": ("ears/*-ear-rot-backward", "ears/*-ear-rot-forward"),
+ "ear-lobes": ("ears/*-ear-lobe-decr", "ears/*-ear-lobe-incr"),
+ "neck-width": ("neck/neck-scale-horiz-decr", "neck/neck-scale-horiz-incr"),
+ "neck-length": ("neck/neck-scale-vert-decr", "neck/neck-scale-vert-incr"),
+ "double-chin": ("neck/neck-double-decr", "neck/neck-double-incr"),
+}
+for shape in ("oval", "round", "square", "rectangular", "triangular", "invertedtriangular", "diamond"):
+    FACE["shape-" + shape] = (None, "head/head-" + shape)
+T = os.path.join(DATA, "targets")
+def tgt(rel):
+    if rel is None: return None
+    if "*" in rel:
+        return load_target(os.path.join(T, rel.replace("*", "l") + ".target")) + load_target(os.path.join(T, rel.replace("*", "r") + ".target"))
+    return load_target(os.path.join(T, rel + ".target"))
+fnames, fd = [], []
+for key, (dn, up) in FACE.items():
+    for suffix, rel in (("-", dn), ("+", up)):
+        d = tgt(rel)
+        if d is None: continue
+        fnames.append(key + suffix); fd.append(d)
+fsc = max(float(np.abs(x).max()) for x in fd) / 32000.0
+ftargets = []
+for d in fd:
+    nz = np.nonzero(np.abs(d).sum(1) > 1e-6)[0]
+    ftargets.append({"idx": base64.b64encode(nz.astype(np.uint16).tobytes()).decode(), "d": base64.b64encode(np.round(d[nz] / fsc).astype(np.int16).tobytes()).decode()})
+json.dump({"license": meta["license"], "scale": fsc, "names": fnames, "targets": ftargets}, open(os.path.join(OUT, "face-data.json"), "w"), separators=(",", ":"))
+print("face targets", len(fnames), "KB", round(os.path.getsize(os.path.join(OUT, "face-data.json")) / 1e3))
