@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pose Ref">
-<meta name="theme-color" content="#0D0D11">
+<meta name="theme-color" content="#0F0F11">
 <meta name="color-scheme" content="dark">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="icon" href="/icon-180.png">
@@ -17,31 +17,33 @@
 <style>
 /* VOICE: professional creative tool; dark studio chrome so the figure is the subject
    IDEA: a lit mannequin in a dark studio
-   COLOUR and TYPE: charcoal and near-black (60), raised graphite panels (30), one electric-violet accent (10); Archivo
+   COLOUR and TYPE: charcoal (60), raised graphite panels and warm-white type (30), one restrained violet accent (10); Archivo
    LAYOUT: stage on top, thumb-reach control sheet below; side panel on iPad */
-:root{--bg:#0D0D11;--panel:#15151B;--raise:#1C1C24;--ink:#EEEDF4;--muted:#A6A4B5;--line:#2A2A35;--chip:#1E1E27;
- --accent:#A78BFA;--accent-strong:#7C3AED;--accent-soft:rgba(139,92,246,.18);--on-accent:#FFFFFF;--stage:#111117;--skin:#BCA693;--eye:#E4E1DB;--grid:#2E2E3A;
+:root{--bg:#0F0F11;--panel:#161618;--raise:#202024;--ink:#F2EFE9;--muted:#A9A49B;--line:#2D2D33;--edge:#3A3A42;--chip:#1D1D21;
+ --accent:#A898E4;--accent-strong:#6650C4;--accent-soft:rgba(168,152,228,.15);--accent-ring:rgba(168,152,228,.28);--on-accent:#FFFFFF;--stage:#111113;--skin:#BCA693;--eye:#E4E1DB;--grid:#2E2E3A;
  color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased;font-feature-settings:'ss01'}
 body{overflow:hidden}
 #app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-top:env(safe-area-inset-top)}
 .bar{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left))}
 .bar h1{font-size:19px;font-weight:700;margin:0;flex:1;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
-.bar h1::before{content:"";width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,var(--accent),var(--accent-strong));box-shadow:0 0 12px rgba(139,92,246,.6)}
+.bar h1::before{content:"";width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,var(--accent),var(--accent-strong))}
 button{font:inherit;color:inherit;cursor:pointer}
 button{transition:background-color .15s,border-color .15s,color .15s,transform .1s}
 button:active{transform:scale(.97)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--raise);display:grid;place-items:center;padding:0}
+.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--raise);display:grid;place-items:center;padding:0;color:var(--ink)}
 .icon:disabled{opacity:.35}
-.primary{height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--accent-strong);color:var(--on-accent);font-weight:700;white-space:nowrap;box-shadow:0 4px 16px rgba(124,58,237,.35)}
-.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--raise);font-weight:500}
+.primary{height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--accent-strong);color:var(--on-accent);font-weight:650;letter-spacing:.01em;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.35)}
+.primary:hover{background:#7360D0}
+.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--edge);background:var(--raise);font-weight:550}
+.btn:hover,.chip:hover,.icon:hover{border-color:#4A4A54}
 .link{min-height:44px;border:0;background:none;color:var(--muted);text-decoration:underline;padding:0 4px}
-#stage{position:relative;isolation:isolate;background:radial-gradient(120% 80% at 50% 35%,#1C1B26 0%,var(--stage) 60%,#0B0B0F 100%);overflow:hidden}
+#stage{position:relative;isolation:isolate;background:radial-gradient(120% 80% at 50% 35%,#1E1D22 0%,var(--stage) 60%,#0B0B0D 100%);overflow:hidden}
 #stage.paper{background:radial-gradient(120% 80% at 50% 35%,#FBFAF6 0%,#EFECE4 100%)}
 #c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
-.pill{position:absolute;background:rgba(28,28,36,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 4px 18px #0006}
+.pill{position:absolute;background:rgba(24,24,27,.8);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border:1px solid rgba(242,239,233,.08);border-radius:999px;font-size:14px;padding:8px 14px;box-shadow:0 6px 20px #0007}
 #comp,#perspSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
 #overlay{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;opacity:.45;filter:invert(1);mix-blend-mode:screen}
 #stage.paper #overlay{filter:none;mix-blend-mode:multiply}
@@ -59,34 +61,36 @@ button:active{transform:scale(.97)}
 #hint{left:50%;bottom:12px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);text-align:center;color:var(--muted);transition:opacity .4s}
 #toast{left:50%;top:12px;transform:translate(-50%,-8px);opacity:0;transition:.25s;font-weight:600;pointer-events:none}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#panel{background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px #0008;max-height:46dvh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+#panel{background:var(--panel);border-top:1px solid rgba(242,239,233,.07);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px #0008;max-height:46dvh;overflow-y:auto;padding:0 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
 .seg{position:sticky;top:0;z-index:2;background:var(--panel);padding:10px 0 6px}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:var(--chip);border-radius:12px;padding:4px}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:13px;padding:4px}
 .tabs button{height:44px;font-size:15px;padding:0;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted)}
-.tabs button[aria-selected=true]{background:var(--raise);color:var(--ink);box-shadow:inset 0 -2px 0 var(--accent),0 1px 6px #0006}
+.tabs button[aria-selected=true]{background:var(--raise);color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge),0 1px 4px #0006}
+.tabs button[aria-selected=true]::after{content:"";display:block;width:16px;height:2px;border-radius:1px;background:var(--accent);margin:3px auto -5px}
 .pane[hidden]{display:none}
-.group{padding:12px 0;border-bottom:1px solid var(--line)}
+.group{padding:14px 0 16px;border-bottom:1px solid var(--line)}
 .group:last-child{border-bottom:0}
-.group h2{font-size:12px;font-weight:700;color:var(--muted);margin:0 0 10px;text-transform:uppercase;letter-spacing:.08em}
+.group h2{font-size:11.5px;font-weight:700;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.11em}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0}
 .chips::-webkit-scrollbar{display:none}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
-.chip{flex:none;min-height:44px;min-width:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-weight:500;font-size:15px}
-.chip[aria-pressed=true]{background:var(--accent-soft);color:var(--ink);border-color:var(--accent)}
+.chip{flex:none;min-height:44px;min-width:44px;padding:0 15px;border-radius:999px;border:1px solid var(--edge);background:var(--chip);font-weight:500;font-size:15px;color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--accent-soft);color:var(--ink);border-color:var(--accent);font-weight:600;box-shadow:0 0 0 3px var(--accent-soft)}
 .sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;margin:6px 0}
 .sl label{font-size:15px;font-weight:500;align-self:end}
 .sl output{color:var(--muted);font-variant-numeric:tabular-nums;font-size:15px;align-self:end;white-space:nowrap}
 .sl input{grid-column:1/-1}
 .note{font-size:13px;color:var(--muted);margin:2px 0 0}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0}
-input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--accent-strong) var(--p,0%),var(--line) var(--p,0%))}
-input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
-input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent-strong)}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#F4F2FF;border:0;margin-top:-10px;box-shadow:0 0 0 4px rgba(139,92,246,.35),0 2px 8px #0008}
-input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#F4F2FF;border:0;box-shadow:0 0 0 4px rgba(139,92,246,.35)}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--accent) var(--p,0%),var(--edge) var(--p,0%))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--edge)}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--accent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--ink);border:0;margin-top:-10px;box-shadow:0 0 0 1px rgba(0,0,0,.25),0 2px 6px #0009;transition:box-shadow .15s}
+input[type=range]:active::-webkit-slider-thumb,input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px var(--accent-ring),0 2px 6px #0009}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--ink);border:0;box-shadow:0 2px 6px #0009}
 .sw{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-size:15px;font-weight:500}
-.sw input{-webkit-appearance:none;appearance:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;transition:.2s;margin:0;flex:none}
-.sw input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:.2s}
+.sw input{-webkit-appearance:none;appearance:none;width:52px;height:32px;border-radius:16px;background:var(--edge);position:relative;transition:.2s;margin:0;flex:none}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:var(--ink);box-shadow:0 1px 3px #0004;transition:.2s}
 .sw input:checked{background:var(--accent-strong)}
 .sw input:checked::after{left:23px;background:#fff}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -102,7 +106,7 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
 .swatch.custom{background:conic-gradient(#e5484d,#e5be45,#2f6b4a,#46648e,#b9a7e0,#e5484d);display:grid;place-items:center;overflow:hidden}
 .swatch.custom input{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .save{display:flex;gap:8px;margin-top:10px}
-.save input{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--raise);color:var(--ink);font:inherit;font-size:16px;padding:0 12px}
+.save input{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--edge);background:var(--raise);color:var(--ink);font:inherit;font-size:16px;padding:0 12px}
 .fg{border-bottom:1px solid var(--line)}
 .fg summary{min-height:52px;display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:16px;cursor:pointer;list-style:none}
 .fg summary::-webkit-details-marker{display:none}
@@ -678,6 +682,19 @@ function stylize() {
   POS[v * 3] = x + dx; POS[v * 3 + 1] = y + dy; POS[v * 3 + 2] = z + dz;
  }
 }
+// adult male chest: soften the rounded underside of the pecs so they read as muscle on the rib cage, not a bust (adults only)
+function malePecs() {
+ const b = st.body, m = clamp((b.gender - .5) * 2, 0, 1) * clamp((b.age - 16) / 2, 0, 1); if (m < .01) return;
+ let lo = 1e9, hi = -1e9; for (let v = 0; v < N; v++) { if (EYE[v]) continue; const y = POS[v * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; } const H = hi - lo;
+ const W = new Float32Array(N), nips = ['L', 'R'].map(sd => jointPos(`breast.${sd}____tail`));
+ for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso) continue; for (const c of nips) { const dx = (POS[v * 3] - c.x) / (H * .07), dy = (POS[v * 3 + 1] - c.y + H * .01) / (H * .06), dz = (POS[v * 3 + 2] - c.z) / (H * .08), d2 = dx * dx + dy * dy + dz * dz; if (d2 < 1) W[v] = Math.max(W[v], (1 - d2) ** 2); } }
+ // the rib cage under the pec: the chest smoothed flat
+ const SP = new Float32Array(POS), T = new Float32Array(N * 3);
+ for (let it = 0; it < 40; it++) { T.set(SP); for (let v = 0; v < N; v++) { if (!W[v]) continue; let ax = 0, ay = 0, az = 0, n = 0; for (let j = NB.off[v]; j < NB.off[v + 1]; j++) { const u = NB.list[j]; ax += T[u * 3]; ay += T[u * 3 + 1]; az += T[u * 3 + 2]; n++; } if (n) { SP[v * 3] = ax / n; SP[v * 3 + 1] = ay / n; SP[v * 3 + 2] = az / n; } } }
+ // keep the upper pec, lower the bulge below the nipple
+ for (let v = 0; v < N; v++) { if (!W[v]) continue; const c = nips[POS[v * 3] >= 0 ? 0 : 1], t = clamp((c.y + H * .01 - POS[v * 3 + 1]) / (H * .03), 0, 1), k = 1 - m * W[v] * (.05 + .45 * t * t * (3 - 2 * t));
+  for (let q = 0; q < 3; q++) POS[v * 3 + q] = SP[v * 3 + q] + (POS[v * 3 + q] - SP[v * 3 + q]) * k; }
+}
 function shapeBody() {
  const s = META.morphScale, ws = macroWeights(st.body);
  for (let i = 0; i < N * 3; i++) POS[i] = BASE[i];
@@ -686,6 +703,7 @@ function shapeBody() {
   for (const k in st.face) { const v = st.face[k]; if (v) add(k + (v < 0 ? '-' : '+'), Math.abs(v)); }
   if (st.faceShape && st.faceShape !== 'none') add('shape-' + st.faceShape + '+', .8); }
  for (const [n, w] of bustWeights(st.body)) { const t = BR && BR.idx[n]; if (!t) continue; const [ix, d] = t, f = w * BR.scale; for (let i = 0; i < ix.length; i++) for (let k = 0; k < 3; k++) POS[ix[i] * 3 + k] += d[i * 3 + k] * f; }
+ malePecs();
  // scale to typical real height for the age (MakeHuman kids run short)
  let lo = 1e9, hi = -1e9; for (let v = 0; v < N; v++) { if (EYE[v]) continue; const y = POS[v * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; }
  const p = clamp((st.body.age - 10) / 6, 0, 1), target = interpH(st.body.age) + .14 * (st.body.gender - .5) * p;
@@ -1282,7 +1300,7 @@ function drawPersp() {
  // the horizon: through any two horizontal vanishing points (they all sit on it)
  const h1 = vp(new THREE.Vector3(Math.cos(.3), 0, Math.sin(.3))), h2 = vp(new THREE.Vector3(Math.cos(1.9), 0, Math.sin(1.9)));
  if (rr) { camera.rotateZ(-rr); camera.updateMatrixWorld(); }
- const paper = $('#stage').classList.contains('paper'), col = paper ? '#6D28D9' : '#A78BFA', L = [], dots = [];
+ const paper = $('#stage').classList.contains('paper'), col = paper ? '#5B47B5' : '#A898E4', L = [], dots = [];
  const ext = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1, k = (W + H) * 3 / n; return `M${a[0]} ${a[1]}L${b[0] + dx * k} ${b[1] + dy * k}`; };
  let horizon = '';
  if (h1 && h2) { const dx = h2[0] - h1[0], dy = h2[1] - h1[1], n = Math.hypot(dx, dy) || 1, k = (W + H) * 4 / n; horizon = `M${h1[0] - dx * k} ${h1[1] - dy * k}L${h1[0] + dx * k} ${h1[1] + dy * k}`; }
@@ -1564,6 +1582,8 @@ function hullFill(groups, Q, ax, az, amt) {
   }
  }
 }
+// the nipple on the skin: the vertex nearest the bust joint's tail (a highest-point search drifts up a flat male chest)
+function nipVert(sd) { const j = jointPos(`breast.${sd}____tail`); let b = -1, bd = 1e9; for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso) continue; const d = Math.hypot(POS[v * 3] - j.x, POS[v * 3 + 1] - j.y, POS[v * 3 + 2] - j.z); if (d < bd) { bd = d; b = v; } } return b < 0 ? j : new THREE.Vector3().fromArray(POS, b * 3); }
 function shellMesh(p, sc) {
  if (['top', 'dress', 'bottom'].includes(TYPES[p.type].kind)) { // even out the cut line so hems and necklines don't zigzag along the mesh
   const s2 = new Float32Array(sc);
@@ -1578,7 +1598,7 @@ function shellMesh(p, sc) {
   // on male chests the shirt hangs straight down from the pecs instead of wrapping under them
   const male = clamp((st.body.gender - .5) * 2, 0, 1), amt = Math.min(1, [0, .6, .95, 1, 1][fi] + male * .3), fall = [0, .9, .5, .32, .2][fi] * (1 - male * .45), H = R.H;
   // the bust point on the surface (the joint sits inside the breast)
-  const surf = sd => { const jn = jointPos(`breast.${sd}____tail`); let b = -1; for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso || Math.abs(POS[v * 3] - jn.x) > H * .02 || Math.abs(POS[v * 3 + 1] - jn.y) > H * .02) continue; if (b < 0 || POS[v * 3 + 2] > POS[b * 3 + 2]) b = v; } return b < 0 ? jn : new THREE.Vector3().fromArray(POS, b * 3); };
+  const surf = nipVert;
   const aL = surf('L'), aR = surf('R'), ax = (Math.abs(aL.x) + Math.abs(aR.x)) / 2, ay = (aL.y + aR.y) / 2, az = Math.max(aL.z, aR.z);
   let zc = 0, zn = 0; for (let v = 0; v < N; v++) if (KIND[v] === K.torso && Math.abs(POS[v * 3 + 1] - ay) < H * .03) { zc += POS[v * 3 + 2]; zn++; } zc = zn ? zc / zn : az - H * .08; // middle of the chest, front to back
   const soft = d => Math.sqrt(d * d + (H * .03) ** 2) - H * .03, sm = (a, b, t) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -1642,15 +1662,15 @@ function shellMesh(p, sc) {
  // ease in joint creases so bent poses don't push skin through (groin, back of knee, armpit, top of shoulder, inner elbow)
  if (kd !== 'shoes' && kd !== 'hat') {
   const e0 = .006 * clamp(R.H / 1.69, .5, 1.1), H = R.H, J0 = {};
-  for (const sd of ['L', 'R']) J0[sd] = { sh: R.sh[sd], el: jointPos(`lowerarm01.${sd}____head`), hp: R.hp[sd], kn: jointPos(`lowerleg01.${sd}____head`), bu: jointPos(`breast.${sd}____tail`) };
+  for (const sd of ['L', 'R']) J0[sd] = { sh: R.sh[sd], el: jointPos(`lowerarm01.${sd}____head`), hp: R.hp[sd], kn: jointPos(`lowerleg01.${sd}____head`), bu: jointPos(`breast.${sd}____tail`), nip: nipVert(sd) };
   const bustK = .4 + 1.2 * Math.max(0, (st.body.bust ?? .5) - .3) * (1 - st.body.gender * .6);
-  const pv = new THREE.Vector3(), fall = (d, r) => Math.max(0, 1 - d / r);
+  const pv = new THREE.Vector3(), fall = (d, r) => Math.max(0, 1 - d / r), sstep = t => t * t * (3 - 2 * t);
   for (let v = 0; v < N; v++) {
    if (!act[v]) continue; const k = KIND[v]; if (k === K.head || k === K.hand || k === K.foot) continue;
    const j = J0[POS[v * 3] >= 0 ? 'L' : 'R']; pv.fromArray(POS, v * 3);
    const back = clamp(-NR[v * 3 + 2] * 2, 0, 1), front = clamp(NR[v * 3 + 2] * 2, 0, 1);
    const side = clamp(Math.abs(NR[v * 3]) * 2, 0, 1), e = fall(pv.distanceTo(j.sh), H * .07) + fall(pv.distanceTo(j.el), H * .04) * front + fall(pv.distanceTo(j.hp), H * .08) + fall(pv.distanceTo(j.kn), H * .045) * back ;
-   const eb = k === K.torso ? fall(pv.distanceTo(j.bu), H * .14) * side * bustK * .02 * clamp(R.H / 1.69, .5, 1.1) : 0;
+   const eb = k === K.torso ? sstep(fall(pv.distanceTo(j.bu), H * .14)) * Math.max(sstep(clamp((Math.abs(pv.x) - Math.abs(j.bu.x)) / (H * .05), 0, 1)), side * sstep(clamp(pv.distanceTo(j.nip) / (H * .04), 0, 1))) * bustK * .02 * clamp(R.H / 1.69, .5, 1.1) : 0;
    if (e > 0 || eb > 0) { const f = e0 * Math.min(e, 1.2) + eb; Q[v * 3] += NR[v * 3] * f; Q[v * 3 + 1] += NR[v * 3 + 1] * f; Q[v * 3 + 2] += NR[v * 3 + 2] * f; }
   }
  }
@@ -1703,11 +1723,11 @@ function shellMesh(p, sc) {
   const by = (jointPos('breast.L____tail').y + jointPos('breast.R____tail').y) / 2, cs = R.H * .012, cells = new Map(), key = (i, j) => i * 4096 + j;
   let zc = 0, zn = 0; for (let v = 0; v < N; v++) if (KIND[v] === K.torso && Math.abs(POS[v * 3 + 1] - by) < R.H * .03) { zc += POS[v * 3 + 2]; zn++; } zc = zn ? zc / zn : 0;
   const front = v => act[v] && KIND[v] === K.torso && POS[v * 3 + 2] > zc && NR[v * 3 + 1] > -.35 && Q[v * 3 + 1] > R.crotch && Q[v * 3 + 1] < by + R.H * .06;
-  for (let v = 0; v < N; v++) { if (!front(v)) continue; const k = key(Math.floor(Q[v * 3] / cs) + 2048, Math.floor(Q[v * 3 + 1] / cs)); cells.set(k, Math.max(cells.get(k) ?? -9, Q[v * 3 + 2])); }
-  const ky = [.9, .55, .38, .26, .18][fi], kx = .7, nx = Math.ceil(R.H * .07 / cs), ny = Math.ceil(R.H * .22 / cs), out = new Float32Array(N);
+  for (let v = 0; v < N; v++) { if (!front(v)) continue; const k = key(Math.floor(Q[v * 3] / cs) + 2048, Math.floor(Q[v * 3 + 1] / cs)); const c0 = cells.get(k); if (!c0 || Q[v * 3 + 2] > c0[0]) cells.set(k, [Q[v * 3 + 2], Q[v * 3], Q[v * 3 + 1]]); }
+  const ky = [.9, .55, .38, .26, .18][fi], kx = .7, d0 = R.H * .03, nx = Math.ceil(R.H * .07 / cs), ny = Math.ceil(R.H * .22 / cs), out = new Float32Array(N);
   for (let v = 0; v < N; v++) {
    if (!(act[v] && KIND[v] === K.torso && POS[v * 3 + 2] > zc && Q[v * 3 + 1] > R.crotch) || Q[v * 3 + 1] > by) continue; const ci = Math.floor(Q[v * 3] / cs) + 2048, cj = Math.floor(Q[v * 3 + 1] / cs); let env = -9;
-   for (let j = 0; j <= ny; j++) for (let i = -nx; i <= nx; i++) { const z = cells.get(key(ci + i, cj + j)); if (z === undefined) continue; const e = z - ky * j * cs - kx * Math.abs(i) * cs; if (e > env) env = e; }
+   for (let j = 0; j <= ny; j++) for (let i = -nx; i <= nx; i++) { const c = cells.get(key(ci + i, cj + j)); if (c === undefined) continue; const dy = c[2] - Q[v * 3 + 1]; if (dy < 0) continue; const dx = Math.abs(c[1] - Q[v * 3]), e = c[0] - ky * dy - kx * (dx < d0 ? dx * dx / (2 * d0) : dx - d0 / 2); if (e > env) env = e; }
    out[v] = env - Q[v * 3 + 2];
   }
   for (let v = 0; v < N; v++) if (out[v] > 0) Q[v * 3 + 2] += out[v];
@@ -1732,8 +1752,8 @@ function shellMesh(p, sc) {
  }
  // a shirt passes smoothly over the nipples instead of tenting on them
  if (kd === 'top' || kd === 'dress') {
-  const k = st.body.gender > .6 ? 1 : .85, rn = R.H * .045, nip = ['L', 'R'].map(sd => { const j = jointPos(`breast.${sd}____tail`); let best = -1; for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso || Math.abs(POS[v * 3] - j.x) > R.H * .02 || Math.abs(POS[v * 3 + 1] - j.y) > R.H * .02) continue; if (best < 0 || POS[v * 3 + 2] > POS[best * 3 + 2]) best = v; } return best < 0 ? j : new THREE.Vector3().fromArray(POS, best * 3); }), T3 = new Float32Array(N * 3), w = new Float32Array(N);
-  for (let v = 0; v < N; v++) { if (!act[v] || KIND[v] !== K.torso) continue; for (const c of nip) { const d = Math.hypot(POS[v * 3] - c.x, POS[v * 3 + 1] - c.y, POS[v * 3 + 2] - c.z); if (d < rn) w[v] = Math.max(w[v], (1 - d / rn) * k); } }
+  const k = st.body.gender > .6 ? 1 : .85, rn = R.H * .045, nip = ['L', 'R'].map(nipVert), T3 = new Float32Array(N * 3), w = new Float32Array(N);
+  for (let v = 0; v < N; v++) { if (!act[v] || KIND[v] !== K.torso) continue; for (const c of nip) { const d = Math.hypot(POS[v * 3] - c.x, POS[v * 3 + 1] - c.y, POS[v * 3 + 2] - c.z); if (d < rn) w[v] = Math.max(w[v], (1 - (d / rn) ** 2) ** 2 * k); } }
   for (let it = 0; it < 8; it++) {
    T3.set(Q);
    for (let v = 0; v < N; v++) {
@@ -2372,7 +2392,7 @@ $('#photoIn').onchange = async e => {
   $('#ovClear').onclick = () => { if (url) URL.revokeObjectURL(url); url = null; ov.removeAttribute('src'); sync(); };
   sync(); }
 // ---------- onion skin: a translucent copy of the figure in another pose ----------
-const ghostMat = new THREE.MeshBasicMaterial({ color:0x8B5CF6, transparent:true, opacity:.26, depthWrite:false });
+const ghostMat = new THREE.MeshBasicMaterial({ color:0x8F7FD6, transparent:true, opacity:.26, depthWrite:false });
 function buildGhost() {
  if (ghostMesh) { scene.remove(ghostMesh); ghostMesh.geometry.dispose(); ghostMesh = null; }
  if (!ghostPose) { render(); return; }
