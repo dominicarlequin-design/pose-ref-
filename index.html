@@ -65,7 +65,7 @@ button:active{transform:scale(.97)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0}
 .chips::-webkit-scrollbar{display:none}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
-.chip{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-weight:500;font-size:15px}
+.chip{flex:none;min-height:44px;min-width:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-weight:500;font-size:15px}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;margin:6px 0}
 .sl label{font-size:15px;font-weight:500;align-self:end}
@@ -83,6 +83,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .sw input:checked{background:var(--ink)}
 .sw input:checked::after{left:23px;background:var(--bg)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+[hidden]{display:none!important}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-2px;box-shadow:inset 0 0 0 1px #0003}
 .swatches{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 6px}
 .swatch{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);padding:0;position:relative;cursor:pointer}
@@ -133,18 +134,18 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   </div></div>
 
   <div class="pane" id="p-body">
-   <div class="group"><h2>Characters</h2>
-    <div class="chips" id="castChips"></div>
-    <div id="castPlace"></div>
-    <p class="note" id="castNote"></p>
-    <div class="row" id="castRow"><button class="link" id="castRemove">Remove this character</button></div>
-   </div>
    <div class="group"><h2>Age</h2>
     <div class="chips" id="ageChips"></div>
     <div id="ageSl"></div>
    </div>
    <div class="group"><h2>Build</h2><div id="buildSl"></div>
     <div class="row"><button class="link" id="resetBody">Reset body</button></div>
+   </div>
+   <div class="group"><h2>Characters</h2>
+    <div class="chips" id="castChips"></div>
+    <div id="castPlace"></div>
+    <p class="note" id="castNote"></p>
+    <div class="row" id="castRow"><button class="link" id="castRemove">Remove this character</button></div>
    </div>
   </div>
 
@@ -157,9 +158,10 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   </div>
 
   <div class="pane" id="p-pose" hidden>
-   <div class="group"><h2>Start from a pose</h2><div id="presets"></div></div>
+   <div id="partFirst"></div>
+   <div class="group" id="presetGroup"><h2>Start from a pose</h2><div id="presets"></div></div>
    <div class="group"><h2>Copy a photo</h2><button class="btn" id="photoBtn">Pose from photo</button><input type="file" id="photoIn" accept="image/*" hidden><p class="note">Pick a photo of one person with their whole body in view. The photo never leaves your phone.</p></div>
-   <div class="group"><h2>Body part</h2>
+   <div class="group" id="partGroup"><h2>Body part</h2>
     <div class="chips" id="groups"></div>
     <div class="chips" id="parts" style="margin-top:8px"></div>
    </div>
@@ -203,7 +205,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
     <p class="note">The figure stays the same size while perspective changes. Go wide and orbit close to a reaching arm or a foot to exaggerate it.</p>
    </details>
    <details class="fg vg"><summary>Composition<small></small></summary>
-    <p class="note">Frame</p><div class="chips" id="frames"></div>
+    <p class="note">Comic frames</p><div class="chips" id="framesComic"></div><p class="note">Photo frames</p><div class="chips" id="frames"></div>
     <p class="note">Guide</p><div class="chips" id="comps"></div>
     <p class="note">Save PNG crops to the frame.</p>
    </details>
@@ -673,11 +675,11 @@ function buildGuide() {
  pts.push(-w, 0, 0, -w, H, 0);
  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
  const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color:ink, transparent:true, opacity:.45, depthTest:false })); lines.renderOrder = 10; guide.add(lines);
- for (let k = 1; k <= n; k++) { const sp = textSprite(String(k), ink, 13, 'right'); sp.position.set(-w - .02, Math.max(H - (k - .5) * h, h * .25), 0); guide.add(sp); }
+ for (let k = 1; k <= n; k++) { const sp = textSprite(String(k), ink, 17, 'right'); sp.position.set(-w - .02, Math.max(H - (k - .5) * h, h * .25), 0); guide.add(sp); }
  const mp = []; for (const [, y] of D.marks) mp.push(w * .15, y, 0, w, y, 0);
  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mp, 3));
  const ml = new THREE.LineSegments(mg, new THREE.LineBasicMaterial({ color:acc, depthTest:false })); ml.renderOrder = 10; guide.add(ml);
- for (const [name, y] of D.marks) { const sp = textSprite(`${name} ${((H - y) / h).toFixed(1)}`, acc, 12, 'left'); sp.position.set(w + .02, y, 0); guide.add(sp); }
+ for (const [name, y] of D.marks) { const sp = textSprite(`${name} ${((H - y) / h).toFixed(1)}`, acc, 16, 'left'); sp.position.set(w + .02, y, 0); guide.add(sp); }
 }
 let raf = 0;
 function renderNow() { const rr = rad(st.view.roll || 0); if (rr) camera.rotateZ(rr); OL.uOW.value = camera.position.distanceTo(controls.target) * .0016 * Math.tan(rad(camera.fov / 2)) / Math.tan(rad(15)); renderer.render(scene, camera); if (rr) camera.rotateZ(-rr); }
@@ -779,6 +781,10 @@ function select(n, fromTap) {
 }
 function setPose(p, msg) { pushUndo(); st.pose = structuredClone(p); if (PRESETS[msg] || msg === 'Pose reset' || msg === 'Pose from photo') { st.view.lock = !p._air; $('#lock').checked = st.view.lock; } delete st.pose._air; applyPose(); frame(); renderPoseUI(); save(); if (msg) toast(msg); }
 function renderPoseUI() {
+ // with a body part selected, its sliders sit at the top of the tab; with none, presets come first
+ { const pg = $('#partGroup'), jb = $('#jointBox'), lockG = $('#lock').closest('.group');
+   if (sel) { if (pg.parentNode !== $('#partFirst')) { $('#partFirst').append(jb, pg); $('#panel').scrollTop = 0; } }
+   else if (pg.parentNode === $('#partFirst')) { lockG.before(pg, jb); } }
  { const box = $('#presets'); box.innerHTML = ''; for (const [label, keys] of POSE_ROWS) { const n = document.createElement('p'); n.className = 'note'; n.textContent = label; const row = document.createElement('div'); row.className = 'chips'; box.append(n, row); chips(row, keys.map(k => [k, k]), () => false, k => setPose(PRESETS[k], k)); } }
  chips($('#groups'), GROUPS.map((g, i) => [g[0], i]), i => i === curGroup, i => { curGroup = i; select(GROUPS[i][1][0]); });
  chips($('#parts'), GROUPS[curGroup][1].map(n => [sideOf(n) ? NAMES[typeOf(n)][0].toUpperCase() + NAMES[typeOf(n)].slice(1) : NAMES[n], n]), n => n === sel, n => select(n));
@@ -913,7 +919,7 @@ function drawComp() {
  svg.innerHTML = mask + (d || spiral ? `<g fill="none" stroke-linecap="round"><g stroke="#000" stroke-opacity=".35" stroke-width="3"><path d="${d}"/>${spiral}</g><g stroke="#fff" stroke-width="1.4"><path d="${d}"/>${spiral}</g></g>` : '');
 }
 function syncComp() {
- chips($('#frames'), FRAMES, f => f === st.view.frame, f => { st.view.frame = f; syncComp(); save(); });
+ { const tap = f => { st.view.frame = f; syncComp(); save(); }, on = f => f === st.view.frame; chips($('#framesComic'), FRAMES.slice(0, 4), on, tap); chips($('#frames'), FRAMES.slice(4), on, tap); }
  const items = [['Off', 'off'], ['Thirds', 'thirds'], ['Golden ratio', 'golden'], ['Diagonals', 'diagonal'], ['Center', 'center']];
  if (st.view.comp === 'golden') items.push(['Flip spiral', 'flip']);
  chips($('#comps'), items, v => v === st.view.comp, v => { if (v === 'flip') st.view.flip = (st.view.flip + 1) % 4; else st.view.comp = v; syncComp(); save(); });
