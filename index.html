@@ -605,7 +605,7 @@ function shapeBody() {
  D.marks = [['Chin', chin - minY], ['Nipples', jointPos('breast.L____tail').y - minY], ['Navel', jointPos('spine03____head').y - minY], ['Crotch', crotch], ['Knees', jointPos('lowerleg01.L____head').y - minY]];
  CU.uSpacing.value = D.H * .022;
  buildGuide();
- computeRegions(); eyeZones(); faceCoords(); buildClothes(); colorize(); applyPose();
+ computeRegions(); eyeZones(); faceCoords(); muscleWeights(); buildClothes(); colorize(); applyPose();
 }
 
 const EZ = new Uint8Array(N); // 0 eyeball white, 1 iris, 2 pupil
@@ -709,7 +709,7 @@ function poseBones(P, hasSkirt) {
 }
 function applyPose() {
  const hasSkirt = st.outfit && st.outfit.some(q => ['skirt', 'dress'].includes(TYPES[q.type].kind));
- poseBones(st.pose, hasSkirt);
+ poseBones(st.pose, hasSkirt); applyFlex(st.pose);
  if (hasSkirt) { for (const m of garments) if (m.geometry.userData.skirt) clothSim(m, false, true); clearTimeout(clothT); clothT = setTimeout(() => { for (const m of garments) if (m.geometry.userData.skirt) clothSim(m); render(); }, 160); }
  fig.rotation.y = rad(st.view.turn); fig.position.y = -D.min; fig.position.x = curPos.x; fig.position.z = curPos.z; guide.position.x = curPos.x; guide.position.z = curPos.z;
  fig.updateMatrixWorld(true);
@@ -718,6 +718,50 @@ function applyPose() {
  render();
 }
 const CURL = -1;
+// ---------- muscles that flex with the pose ----------
+// each muscle: where it sits (limb, position along the limb, which side of the limb) and what makes it contract
+const MUSCLES = [
+ { n:'biceps',    limb:'arm', t:[.12, .48], face:[0, 0, 1],   amt:1.0, act:(P, s) => clamp(((P['elbow' + s] || [])[0] || 0) / 120, 0, 1) },
+ { n:'triceps',   limb:'arm', t:[.1, .45],  face:[0, 0, -1],  amt:.6,  act:(P, s) => clamp(-((P['shoulder' + s] || [])[0] || 0) / 50, 0, 1) * (1 - clamp(((P['elbow' + s] || [])[0] || 0) / 60, 0, 1)) },
+ { n:'deltoid',   limb:'arm', t:[-.04, .2], face:[1, .6, 0],  amt:.7,  act:(P, s) => { const v = P['shoulder' + s] || []; return clamp(Math.max(v[0] || 0, v[2] || 0) / 100, 0, 1); } },
+ { n:'forearm',   limb:'arm', t:[.52, .78], face:[0, 0, 1],   amt:.55, act:(P, s) => clamp((fingerVals(P, s)[3][0] + fingerVals(P, s)[3][1]) / 150, 0, 1) },
+ { n:'quads',     limb:'leg', t:[.12, .48], face:[0, 0, 1],   amt:.7,  act:(P, s) => clamp(Math.min((P['knee' + s] || [])[0] || 0, 100) / 100, 0, 1) * clamp((((P['hip' + s] || [])[0] || 0) + 30) / 60, 0, 1) },
+ { n:'hamstring', limb:'leg', t:[.18, .5],  face:[0, 0, -1],  amt:.55, act:(P, s) => clamp(((P['knee' + s] || [])[0] || 0) / 110, 0, 1) * (1 - clamp(((P['hip' + s] || [])[0] || 0) / 90, 0, 1)) },
+ { n:'calf',      limb:'leg', t:[.58, .82], face:[0, 0, -1],  amt:1.0, act:(P, s) => clamp(((P['ankle' + s] || [])[0] || 0) / 45, 0, 1) },
+ { n:'glute',     limb:'leg', t:[-.12, .1], face:[0, 0, -1],  amt:.6,  act:(P, s) => clamp(-((P['hip' + s] || [])[0] || 0) / 30, 0, 1) },
+];
+let MW = null, flexKey = '', POSR = null, NR0 = null; // MW: per-muscle, per-vertex weight; POSR: rest positions without flexing
+function muscleWeights() {
+ MW = MUSCLES.map(() => new Float32Array(N)); POSR = new Float32Array(POS); NR0 = new Float32Array(geo.attributes.normal.array);
+ const NR = NR0, bell = (t, a, b) => { const u = (t - a) / (b - a); return u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 1.5; };
+ for (let v = 0; v < N; v++) {
+  const k = KIND[v], arm = k === K.arm, leg = k === K.leg || (k === K.torso && LT[v] > -.15 && POS[v * 3 + 1] < R.hipY + R.H * .03);
+  if (!arm && !leg) continue;
+  const sx = POS[v * 3] >= 0 ? 1 : -1;
+  MUSCLES.forEach((m, i) => {
+   if ((m.limb === 'arm') !== arm) return;
+   const t = arm ? AT[v] : LT[v], f = m.face, fx = f[0] * sx, d = (NR[v * 3] * fx + NR[v * 3 + 1] * f[1] + NR[v * 3 + 2] * f[2]) / Math.hypot(f[0], f[1], f[2]);
+   const w = bell(t, m.t[0], m.t[1]) * clamp((d - .1) / .6, 0, 1); if (w > 0) MW[i][v] = w;
+  });
+ }
+ flexKey = '';
+}
+function applyFlex(P) {
+ if (!MW) return;
+ const acts = []; for (const s of ['L', 'R']) MUSCLES.forEach(m => acts.push(Math.round(m.act(P, s) * 40) / 40));
+ const key = acts.join(','); if (key === flexKey) return; flexKey = key;
+ // stronger, leaner bodies show more; children and very soft bodies less
+ const amp = R.H * .013 * (.35 + (st.body.muscle ?? .5) * 1.3) * (1 - (st.body.weight ?? .5) * .35) * clamp((st.body.age - 6) / 12, .25, 1);
+ const NR = NR0, off = new Float32Array(N), any = acts.some(a => a);
+ for (let i = 0; i < MUSCLES.length; i++) { const aL = acts[i], aR = acts[MUSCLES.length + i]; if (!aL && !aR) continue; const W = MW[i], a = MUSCLES[i].amt * amp;
+  for (let v = 0; v < N; v++) { const w = W[v]; if (w) off[v] += w * a * (POSR[v * 3] >= 0 ? aL : aR); } }
+ for (let v = 0; v < N; v++) { const o = off[v]; for (let k = 0; k < 3; k++) POS[v * 3 + k] = POSR[v * 3 + k] + NR[v * 3 + k] * o; }
+ geo.attributes.position.needsUpdate = true; if (any) geo.computeVertexNormals(); else geo.attributes.normal.array.set(NR0); geo.attributes.normal.needsUpdate = true;
+ // clothes stretch over the flexed muscle too (a little less: fabric bridges the bulge)
+ for (const m of garments) { const u = m.geometry.userData; if (!u.src) continue; const A = m.geometry.attributes.position.array;
+  for (let i = 0; i < u.src.length; i++) { const v = u.src[i], o = off[v] * .9; for (let k = 0; k < 3; k++) A[i * 3 + k] = u.rest[i * 3 + k] + NR[v * 3 + k] * o; }
+  m.geometry.attributes.position.needsUpdate = true; }
+}
 // ---------- fingers: each knuckle moves within real limits ----------
 // fingers 2-5: [knuckle (MCP) bend, middle joint (PIP) bend, spread]; the tip joint (DIP) follows the middle joint at two thirds, as it does in real hands.
 // thumb: [across the palm (negative = out to the side), bend of the two outer joints, unused]
@@ -1239,7 +1283,7 @@ function hullFill(groups, Q, ax, az, amt) {
 function shellMesh(p, sc) {
  const NR = geo.attributes.normal.array, off = fitOff(p), shoe = TYPES[p.type].kind === 'shoes';
  const sole = shoe ? (p.opts.shoeH === 'boot' ? .022 : .016) * clamp(R.H / 1.69, .5, 1) : 0;
- const pos = [], si = [], sw = [], ct = [], vj = [], idx = [], map = new Int32Array(N).fill(-1), emap = new Map();
+ const pos = [], si = [], sw = [], ct = [], vj = [], idx = [], srcV = [], map = new Int32Array(N).fill(-1), emap = new Map();
  // fabric drape: spans across the chest and falls from the bust point instead of following the skin
  const DZ = new Float32Array(N), fi = FITS.findIndex(f => f[1] === p.fit), kd = TYPES[p.type].kind;
  if ((kd === 'top' || kd === 'dress' || kd === 'bra') && fi > 0) {
@@ -1401,7 +1445,7 @@ function shellMesh(p, sc) {
  }
  if (hugEdges) hugEdges(); // once more after smoothing and folds, so the edge stays snug
  const P = (v, k) => Q[v * 3 + k];
- const push = (v, x, y, z, c) => { pos.push(x, y, z); for (let k = 0; k < 4; k++) { si.push(SKI[v * 4 + k]); sw.push(SKW[v * 4 + k] / 255); } ct.push(c); vj.push(VJ[v]); return pos.length / 3 - 1; };
+ const push = (v, x, y, z, c) => { srcV.push(v); pos.push(x, y, z); for (let k = 0; k < 4; k++) { si.push(SKI[v * 4 + k]); sw.push(SKW[v * 4 + k] / 255); } ct.push(c); vj.push(VJ[v]); return pos.length / 3 - 1; };
  const V = v => map[v] >= 0 ? map[v] : (map[v] = push(v, P(v, 0), P(v, 1), P(v, 2), CONT[v]));
  const E = (a, b) => { // point where the cut line crosses edge a-b
   const key = a < b ? a * N + b : b * N + a; if (emap.has(key)) return emap.get(key);
@@ -1420,7 +1464,7 @@ function shellMesh(p, sc) {
  const g = new THREE.BufferGeometry();
  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setAttribute('contour', new THREE.Float32BufferAttribute(ct, 1));
- g.setIndex(idx); g.computeVertexNormals(); g.userData.vj = vj;
+ g.setIndex(idx); g.computeVertexNormals(); g.userData.vj = vj; g.userData.src = Int32Array.from(srcV); g.userData.rest = new Float32Array(pos);
  skinned(g, p);
 }
 function skirtMesh(p) {
@@ -1620,6 +1664,7 @@ function skinPush(X, n, pin, pad) {
  }
 }
 function buildClothes() {
+ flexKey = ''; if (POSR) { POS.set(POSR); geo.attributes.position.needsUpdate = true; if (NR0) { geo.attributes.normal.array.set(NR0); geo.attributes.normal.needsUpdate = true; } }
  for (const o of garmentOL) { fig.remove(o); o.material.dispose(); } garmentOL = [];
  for (const m of garments) { fig.remove(m); m.geometry.dispose(); m.material.dispose(); }
  garments = [];
@@ -1629,6 +1674,7 @@ function buildClothes() {
   if (kind !== 'skirt') shellMesh(p, scoreFor(p));
   if (kind === 'skirt' || kind === 'dress') skirtMesh(p);
  }
+ if (POSR) applyFlex(st.pose);
  colorClothes();
 }
 function colorClothes() {
