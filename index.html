@@ -888,6 +888,62 @@ function poseBones(P, hasSkirt) {
 
  }
 }
+// sleeves in deep armpit folds: after posing, push the fabric back over any skin that poked through it
+// (found in posed space, then mapped back onto the garment's rest shape so the GPU skinning lands it in place)
+const _pv = new THREE.Vector3(), _pq = new THREE.Vector3(), _pm = new THREE.Matrix3(), _pc = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+function fixPits() {
+ const tops = garments.filter(m => { const u = m.geometry.userData; if (!u.src || u.skirt) return false; const p = st.outfit.find(q => q.id === m.userData.piece); return p && ['top', 'dress'].includes(TYPES[p.type].kind); });
+ if (!tops.length) return;
+ const H = R.H, scl = clamp(H / 1.69, .5, 1.1), rad = H * .14, pad = .001 * scl, rl = H * .02, cell = H * .02, cap = H * .012, dmin = .5;
+ // only where the arm is lifted away from the side (crawling, reaching): a hanging arm leaves the armpit alone
+ const bw = n => _pv.setFromMatrixPosition(bones[BI[n]].matrixWorld).clone(), up = bw('neck01').sub(bw('spine05')).normalize(), lift = {};
+ for (const sd of ['L', 'R']) { const ua = bw(`lowerarm01.${sd}`).sub(bw(`upperarm01.${sd}`)).normalize(), ang = Math.acos(clamp(-ua.dot(up), -1, 1)) * 180 / Math.PI, t = clamp((ang - 45) / 30, 0, 1); lift[sd] = t * t * (3 - 2 * t); }
+ if (!lift.L && !lift.R) { for (const m of tops) { const u = m.geometry.userData; if (u.pitD) { const A = m.geometry.attributes.position.array; for (let j = 0; j < A.length; j++) A[j] -= u.pitD[j]; u.pitD = null; m.geometry.attributes.position.needsUpdate = true; } } return; }
+ const NR = geo.attributes.normal.array, idx = new Int32Array(N).fill(-1), BP = [], BN = [], BV = [], grid = new Map(), rr = H * .05;
+ for (let v = 0; v < N; v++) {
+  const k = KIND[v]; if (k !== K.arm && k !== K.torso) continue;
+  const x = POS[v * 3], sd = x >= 0 ? 'L' : 'R', a = R.sh[sd]; if (!lift[sd] || POS[v * 3 + 1] > a.y || Math.hypot(x - a.x, POS[v * 3 + 1] - a.y, POS[v * 3 + 2] - a.z) > rad) continue;
+  mesh.applyBoneTransform(v, _pv.fromArray(POS, v * 3)); mesh.applyBoneTransform(v, _pq.set(POS[v * 3] + NR[v * 3] * .01, POS[v * 3 + 1] + NR[v * 3 + 1] * .01, POS[v * 3 + 2] + NR[v * 3 + 2] * .01)).sub(_pv).normalize();
+  const i = BP.length / 3; idx[v] = i; BV.push(v); BP.push(_pv.x, _pv.y, _pv.z); BN.push(_pq.x, _pq.y, _pq.z);
+  const key = Math.floor(_pv.x / cell) + ',' + Math.floor(_pv.y / cell) + ',' + Math.floor(_pv.z / cell); let c = grid.get(key); if (!c) grid.set(key, c = []); c.push(i);
+ }
+ for (const m of tops) {
+  const u = m.geometry.userData, A = m.geometry.attributes.position.array, n = u.src.length;
+  if (u.pitD) for (let j = 0; j < A.length; j++) A[j] -= u.pitD[j];
+  if (!u.adj) { // garment vertex neighbors, once per garment
+   const sets = Array.from({ length: n }, () => []), I = m.geometry.index.array;
+   for (let t = 0; t < I.length; t += 3) for (let q = 0; q < 3; q++) { const a = I[t + q], b = I[t + (q + 1) % 3]; if (!sets[a].includes(b)) sets[a].push(b); if (!sets[b].includes(a)) sets[b].push(a); }
+   u.adj = sets;
+  }
+  const need = new Float32Array(n), NG = new Float32Array(n * 3), PG = new Float32Array(n * 3), inR = new Uint8Array(n);
+  // 1. how far skin of the same patch has come through, measured along the skin normal at this point
+  for (let i = 0; i < n; i++) {
+   const sv = u.src[i], bi = idx[sv]; if (bi < 0) continue; inR[i] = 1; const sx = POS[sv * 3], sy = POS[sv * 3 + 1], sz = POS[sv * 3 + 2], sk = KIND[sv];
+   m.applyBoneTransform(i, _pv.fromArray(A, i * 3)); _pv.toArray(PG, i * 3); const nx = BN[bi * 3], ny = BN[bi * 3 + 1], nz = BN[bi * 3 + 2]; NG[i * 3] = nx; NG[i * 3 + 1] = ny; NG[i * 3 + 2] = nz;
+   const cx = Math.floor(_pv.x / cell), cy = Math.floor(_pv.y / cell), cz = Math.floor(_pv.z / cell); let nd = 0;
+   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const L = grid.get((cx + a) + ',' + (cy + b) + ',' + (cz + c)); if (!L) continue;
+    for (const j of L) { if (BN[j * 3] * nx + BN[j * 3 + 1] * ny + BN[j * 3 + 2] * nz < dmin) continue;
+     const w = BV[j]; if (KIND[w] !== sk || (POS[w * 3] - sx) ** 2 + (POS[w * 3 + 1] - sy) ** 2 + (POS[w * 3 + 2] - sz) ** 2 > rr * rr) continue; // only this patch of skin, not the other side of a fold
+     const dx = BP[j * 3] - _pv.x, dy = BP[j * 3 + 1] - _pv.y, dz = BP[j * 3 + 2] - _pv.z, s = dx * nx + dy * ny + dz * nz;
+     if (s + pad <= nd || dx * dx + dy * dy + dz * dz - s * s > rl * rl) continue; nd = s + pad; } }
+   need[i] = Math.min(nd * lift[sx >= 0 ? 'L' : 'R'], cap);
+  }
+  // 2. spread each push into a soft swell so the fabric lifts smoothly instead of in spikes
+  for (let it = 0, S = 6; it < S; it++) { const prev = need.slice(); for (let i = 0; i < n; i++) { if (!inR[i]) continue; let t = 0, c = 0; for (const j of u.adj[i]) if (inR[j]) { t += prev[j]; c++; } if (c) need[i] = Math.max(prev[i], t / c * .85); } }
+  // 3. posed delta -> rest delta through the local skinning transform at each vertex
+  const D = new Float32Array(A.length); let any = false;
+  for (let i = 0; i < n; i++) {
+   const nd = need[i]; if (nd <= 1e-5) continue;
+   _pq.fromArray(PG, i * 3);
+   for (let k = 0; k < 3; k++) { _pc[k].fromArray(A, i * 3); _pc[k].setComponent(k, _pc[k].getComponent(k) + .01); m.applyBoneTransform(i, _pc[k]).sub(_pq).multiplyScalar(100); }
+   _pm.set(_pc[0].x, _pc[1].x, _pc[2].x, _pc[0].y, _pc[1].y, _pc[2].y, _pc[0].z, _pc[1].z, _pc[2].z).invert();
+   const e = _pm.elements, px = NG[i * 3] * nd, py = NG[i * 3 + 1] * nd, pz = NG[i * 3 + 2] * nd;
+   D[i * 3] = e[0] * px + e[3] * py + e[6] * pz; D[i * 3 + 1] = e[1] * px + e[4] * py + e[7] * pz; D[i * 3 + 2] = e[2] * px + e[5] * py + e[8] * pz; any = true;
+  }
+  for (let j = 0; j < A.length; j++) A[j] += D[j];
+  u.pitD = any ? D : null; m.geometry.attributes.position.needsUpdate = true;
+ }
+}
 function applyPose() {
  const hasSkirt = st.outfit && st.outfit.some(q => ['skirt', 'dress'].includes(TYPES[q.type].kind));
  poseBones(st.pose, hasSkirt); applyFlex(st.pose);
@@ -895,6 +951,7 @@ function applyPose() {
  fig.rotation.y = rad(st.view.turn); fig.position.y = -D.min; fig.position.x = curPos.x; fig.position.z = curPos.z; guide.position.x = curPos.x; guide.position.z = curPos.z;
  fig.updateMatrixWorld(true);
  if (st.view.lock) { const b = boxAll(); fig.position.y -= b.min.y; fig.updateMatrixWorld(true); }
+ fixPits();
  mesh.boundingSphere = null; mesh.boundingBox = null;
  clearTimeout(shadowT); shadowT = setTimeout(applyLight, 150); // refit the shadow map once the pose settles
  render();
@@ -943,7 +1000,7 @@ function applyFlex(P) {
  // clothes stretch over the flexed muscle too (a little less: fabric bridges the bulge)
  for (const m of garments) { const u = m.geometry.userData; if (!u.src) continue; const A = m.geometry.attributes.position.array;
   for (let i = 0; i < u.src.length; i++) { const v = u.src[i], o = off[v] * .9; for (let k = 0; k < 3; k++) A[i * 3 + k] = u.rest[i * 3 + k] + NR[v * 3 + k] * o; }
-  m.geometry.attributes.position.needsUpdate = true; }
+  u.pitD = null; m.geometry.attributes.position.needsUpdate = true; }
 }
 // ---------- fingers: each knuckle moves within real limits ----------
 // fingers 2-5: [knuckle (MCP) bend, middle joint (PIP) bend, spread]; the tip joint (DIP) follows the middle joint at two thirds, as it does in real hands.
