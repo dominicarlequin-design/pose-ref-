@@ -201,7 +201,7 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
    <details class="fg pfg"><summary>My poses<small></small></summary><div class="chips" id="myPoses"></div><p class="empty" id="myPosesEmpty">No saved poses yet. Pose the figure, then save it here.</p>
     <div class="save"><input id="poseName" maxlength="24" placeholder="Name this pose" aria-label="Pose name"><button class="btn" id="poseSave">Save</button></div>
     <div class="row" id="poseDelRow" hidden><button class="link" id="poseDel"></button></div></details>
-   <details class="fg pfg"><summary>Copy a photo<small></small></summary><div class="row"><button class="btn" id="photoBtn">Pose from photo</button><button class="btn" id="handBtn">Hand from photo</button></div><input type="file" id="photoIn" accept="image/*" hidden><input type="file" id="handIn" accept="image/*" hidden><label class="sw"><span>Match the photo's camera</span><input type="checkbox" role="switch" id="camMatch"></label><p class="note">Pose: one person, whole body in view. With camera matching on, the figure stands upright, the camera copies the photo's height, angle and lens, and the photo is laid over the figure so you can check the fit. Hand: a close photo of one hand; the fingers go to the hand you tapped, or to the matching hand. Photos never leave your phone.</p></details>
+   <details class="fg pfg"><summary>Copy a photo<small></small></summary><div class="row"><button class="btn" id="photoBtn">Pose from photo</button><button class="btn" id="handBtn">Hand from photo</button></div><input type="file" id="photoIn" accept="image/*" hidden><input type="file" id="handIn" accept="image/*" hidden><p class="note">Pose: whole body in view. Hand: a close-up of one hand. Photos stay on your phone.</p><label class="sw"><span>Match the photo's camera</span><input type="checkbox" role="switch" id="camMatch"></label><p class="note">Copies the photo's angle and lens, and lays the photo over the figure.</p><div class="row" id="ovHideRow" hidden><button class="link" id="ovHide">Hide the photo</button></div></details>
    <details class="fg pfg"><summary>Onion skin<small></small></summary>
     <p class="note">Show a faint ghost of another pose behind this one, to keep an action readable from panel to panel.</p>
     <div class="row"><button class="btn" id="ghostPin">Ghost this pose</button><button class="link" id="ghostOff" hidden>Hide ghost</button></div>
@@ -1277,13 +1277,18 @@ canvas.addEventListener('pointerup', ikEnd); canvas.addEventListener('pointercan
 const hist = [];
 const snapState = () => JSON.stringify({ look: st.look, body: st.body, pose: st.pose, outfit: st.outfit, face: st.face, faceShape: st.faceShape, skin: st.skin, eye: st.eye });
 const fut = []; // redo: steps you undid, until you change something new
+// a step that also moved the camera (Pose from photo with camera matching) keeps the camera, lens and photo overlay too
+const snapCam = () => { const o = JSON.parse(snapState()); o.cam = [...controls.target.toArray(), ...camera.position.toArray(), st.view.lens]; o.ov = photoOverlay(); return JSON.stringify(o); };
+const hasCam = s => s && s.includes('"cam":');
 const syncUndo = () => { $('#undo').disabled = !hist.length; $('#redo').disabled = !fut.length; };
 function pushUndo(s) { hist.push(s || snapState()); if (hist.length > 80) hist.shift(); fut.length = 0; syncUndo(); }
-$('#undo').onclick = () => { const s = hist.pop(); if (!s) return; fut.push(snapState()); restoreSnap(s, 'Undone'); };
-$('#redo').onclick = () => { const s = fut.pop(); if (!s) return; hist.push(snapState()); restoreSnap(s, 'Redone'); };
+$('#undo').onclick = () => { const s = hist.pop(); if (!s) return; fut.push(hasCam(s) ? snapCam() : snapState()); restoreSnap(s, 'Undone'); };
+$('#redo').onclick = () => { const s = fut.pop(); if (!s) return; hist.push(hasCam(s) ? snapCam() : snapState()); restoreSnap(s, 'Redone'); };
 function restoreSnap(s, msg) {
  const o = JSON.parse(s); st.look = { ...DEF.look, ...(o.look || {}) }; st.body = o.body; st.pose = o.pose; st.outfit = o.outfit || []; st.face = o.face || {}; st.faceShape = o.faceShape || 'none'; st.skin = o.skin || null; st.eye = o.eye || '#5A3A22'; if (!st.outfit.some(q => q.id === selPiece)) selPiece = st.outfit.length ? st.outfit[0].id : null;
- syncUndo(); shapeBody(); frame(); syncBody(); renderPoseUI(); renderClothesUI(); renderFaceUI(); save(); toast(msg);
+ syncUndo(); shapeBody(); frame(); syncBody(); renderPoseUI(); renderClothesUI(); renderFaceUI();
+ if (o.cam) { controls.target.fromArray(o.cam, 0); camera.position.fromArray(o.cam, 3); st.view.lens = o.cam[6]; camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix(); controls.update(); sLens.set(lensV(st.view.lens)); syncLensChips(); if (showPhotoOverlay) showPhotoOverlay(o.ov || null); render(); }
+ save(); toast(msg);
 }
 
 // ---------- UI helpers ----------
@@ -1381,6 +1386,7 @@ function renderPoseUI() {
  const box = $('#jointBox'); box.innerHTML = '';
  if (!sel) { box.innerHTML = '<p class="empty">Tap a body part on the model, or pick one above.</p>'; return; }
  const h = document.createElement('h2'); h.textContent = nice(sel); box.appendChild(h);
+ if (typeOf(sel) === 'wrist') { const hb = document.createElement('button'); hb.className = 'btn'; hb.style.marginBottom = '12px'; hb.textContent = 'Copy this hand from a photo'; hb.onclick = () => { handSide = sideOf(sel); $('#handIn').click(); }; box.append(hb); }
  const v = st.pose[sel] || [0, 0, 0, 0];
  CH[typeOf(sel)].forEach((c, i) => {
   if (!c) return;
@@ -1394,7 +1400,6 @@ function renderPoseUI() {
   const n3 = document.createElement('p'); n3.className = 'note'; n3.textContent = 'Gestures'; const row3 = document.createElement('div'); row3.className = 'chips'; box.append(n3, row3);
   const same = g => st.pose[fk] && [1, 2, 3, 4, 5].every(f => GESTURES[g][f].every((x, i) => Math.abs(x - ((st.pose[fk][f] || [])[i] || 0)) < .5));
   chips(row3, Object.keys(GESTURES).map(g => [g, g]), same, g => { pushUndo(); delete st.pose[hk]; animatePose({ ...st.pose, [fk]: structuredClone(GESTURES[g]) }, g); });
-  const hb = document.createElement('button'); hb.className = 'btn'; hb.style.marginTop = '10px'; hb.textContent = 'Copy this hand from a photo'; hb.onclick = () => { handSide = sideOf(sel); $('#handIn').click(); }; box.append(hb);
  }
  const row = document.createElement('div'); row.className = 'row'; const s = sideOf(sel);
  if (s) {
@@ -1476,7 +1481,7 @@ function perspMarkup(W, H) {
   let d = ''; for (let i = 0; i <= n; i++) { if (inside && i === n) break; const t = base + lo + (hi - lo) * i / n; d += `M${p[0].toFixed(1)} ${p[1].toFixed(1)}L${(p[0] + Math.cos(t) * big).toFixed(1)} ${(p[1] + Math.sin(t) * big).toFixed(1)}`; } return d; };
  // a marker on the frame edge pointing at a vanishing point that sits outside it
  const edge = (p, col, lab) => { if (p[0] > 8 && p[0] < W - 8 && p[1] > 8 && p[1] < H - 8) return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="5" fill="${col}"/><text x="${(p[0] + 9).toFixed(1)}" y="${(p[1] - 9).toFixed(1)}" fill="${col}" font-size="12" font-weight="700" stroke="${halo}" stroke-width="3" paint-order="stroke">${lab}</text>`;
-  const dx = p[0] - cx, dy = p[1] - cy, k = Math.min((W / 2 - 16) / Math.abs(dx || 1e-9), (H / 2 - 16) / Math.abs(dy || 1e-9)), x = cx + dx * k, y = cy + dy * k, a = Math.atan2(dy, dx) * 180 / Math.PI, tx = clamp(x + (x > cx ? -38 : 10), 6, W - 40), ty = clamp(y + (y > cy ? -10 : 20), 14, H - 6);
+  const dx = p[0] - cx, dy = p[1] - cy, k = Math.min((W / 2 - 16) / Math.abs(dx || 1e-9), (H / 2 - 16) / Math.abs(dy || 1e-9)), x = cx + dx * k, y = cy + dy * k, a = Math.atan2(dy, dx) * 180 / Math.PI, tx = clamp(x + (x > cx ? -38 : 10), 6, W - 40), ty = clamp(y + (y > cy ? -10 : 20), 90, H - 6);
   return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(1)})"><path d="M8 0L-6 -6L-6 6Z" fill="${col}"/></g><text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="${col}" font-size="12" font-weight="700" stroke="${halo}" stroke-width="3" paint-order="stroke">${lab}</text>`; };
  const fams = []; // [vanishing point, color, label]
  if (mode === 1) { const pick = [vx, vz].filter(near).sort((p, r) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(r[0] - cx, r[1] - cy))[0]; if (pick) fams.push([pick, C[0], 'VP']); }
@@ -1494,8 +1499,8 @@ function perspMarkup(W, H) {
  let horizon = '', label = '';
  if (h1 && h2) { const dx = h2[0] - h1[0], dy = h2[1] - h1[1], n = Math.hypot(dx, dy) || 1, k = big / n; horizon = `<path d="M${(h1[0] - dx * k).toFixed(1)} ${(h1[1] - dy * k).toFixed(1)}L${(h1[0] + dx * k).toFixed(1)} ${(h1[1] + dy * k).toFixed(1)}" stroke="${C[0]}" stroke-width="1.8"/>`;
   const t = Math.abs(dx) > 1e-6 ? (8 - h1[0]) / dx : 0, y = h1[1] + dy * t;
-  label = y > 14 && y < H - 14 ? `<text x="10" y="${(y - 7).toFixed(1)}" fill="${C[0]}" font-size="12" font-weight="700" stroke="${halo}" stroke-width="3" paint-order="stroke">Eye level</text>` : `<text x="10" y="${y <= 14 ? 22 : H - 54}" fill="${C[0]}" font-size="12" font-weight="700" stroke="${halo}" stroke-width="3" paint-order="stroke">${y <= 14 ? '▲ Eye level is above the frame' : '▼ Eye level is below the frame'}</text>`; }
- if (mode === 3 && !tilt) label += `<text x="10" y="40" fill="${C[2]}" font-size="12" font-weight="700" stroke="${halo}" stroke-width="3" paint-order="stroke">Tilt the camera up or down for the third point</text>`;
+  label = y > 14 && y < H - 14 ? `<text x="10" y="${(y < 64 ? y + 18 : y - 7).toFixed(1)}" fill="${C[0]}" font-size="12" font-weight="700" stroke="${halo}" stroke-width="3" paint-order="stroke">Eye level</text>` : `<text x="10" y="${y <= 14 ? 66 : H - 54}" fill="${C[0]}" font-size="12" font-weight="700" stroke="${halo}" stroke-width="3" paint-order="stroke">${y <= 14 ? '▲ Eye level is above the frame' : '▼ Eye level is below the frame'}</text>`; }
+ if (mode === 3 && !tilt) label += `<text x="10" y="84" fill="${C[2]}" font-size="12" font-weight="700" stroke="${halo}" stroke-width="3" paint-order="stroke">Tilt the camera up or down for the third point</text>`;
  return `<g fill="none" stroke-linecap="round">${lines}${horizon}</g>${label}${fams.map(([p, col, lab]) => edge(p, col, lab)).join('')}`;
 }
 
@@ -2613,8 +2618,8 @@ $('#photoIn').onchange = async e => {
   if (!R0) { toast('No person found. Try a full-body photo.'); return; }
   btn.textContent = 'Matching the pose…'; await new Promise(r => setTimeout(r, 30));
   const match = camSw.checked, upv = match ? photoUp(R0.W) : null, q = upv ? new THREE.Quaternion().setFromUnitVectors(upv, new THREE.Vector3(0, 1, 0)) : null;
-  const { pose } = fitPhoto(R0.W, q);
-  setPose(pose, 'Pose from photo'); renderPoseUI(); save();
+  const { pose } = fitPhoto(R0.W, q), before = snapCam();
+  setPose(pose, 'Pose from photo'); hist[hist.length - 1] = before; renderPoseUI(); save();
   const m = match && R0.I ? matchCamera(R0.I, img.naturalWidth, img.naturalHeight, upv ? THREE.MathUtils.radToDeg(Math.asin(clamp(upv.z, -1, 1))) : null) : null;
   if (m && showPhotoOverlay) { showPhotoOverlay(url); refBox.hidden = true; toast(`Camera matched: ${m.lens} mm, ${m.el > 12 ? 'looking down' : m.el < -6 ? 'looking up' : 'eye level'}`); }
   else { refBox.querySelector('img').src = url; refBox.hidden = false; if (match) toast('Pose copied. Not enough of the body showed to match the camera.'); }
@@ -2633,7 +2638,9 @@ async function detectHand(img) {
   await mpHands.initialize();
  }
  mpHands.reset();
- return new Promise(ok => { mpHands.onResults(r => { const L = r.multiHandWorldLandmarks && r.multiHandWorldLandmarks[0]; ok(L ? { L, label: r.multiHandedness && r.multiHandedness[0] && r.multiHandedness[0].label } : null); }); mpHands.send({ image: img }); });
+ return new Promise(ok => { mpHands.onResults(r => { const L = r.multiHandWorldLandmarks && r.multiHandWorldLandmarks[0], I = r.multiHandLandmarks && r.multiHandLandmarks[0];
+  const span = I ? Math.max(Math.max(...I.map(p => p.x)) - Math.min(...I.map(p => p.x)), Math.max(...I.map(p => p.y)) - Math.min(...I.map(p => p.y))) : 1;
+  ok(L ? { L, span, label: r.multiHandedness && r.multiHandedness[0] && r.multiHandedness[0].label } : null); }); mpHands.send({ image: img }); });
 }
 // landmarks: 0 wrist; thumb 1-4; index 5-8; middle 9-12; ring 13-16; little 17-20 (base knuckle, middle joint, tip joint, tip)
 function fitHand(L, raw) {
@@ -2673,23 +2680,25 @@ $('#handIn').onchange = async e => {
   if (!r) { toast('No hand found. Try a close, well-lit photo of one hand.'); return; }
   // MediaPipe labels hands as if the photo were a mirrored selfie; a normal photo shows the opposite hand
   const s = handSide || (r.label === 'Left' ? 'R' : 'L'), fk = 'fing' + s, rest = { ...st.pose }; delete rest['hand' + s];
-  animatePose({ ...rest, [fk]: fitHand(r.L) }, `Copied to the ${s === 'L' ? 'left' : 'right'} hand`);
+  animatePose({ ...rest, [fk]: fitHand(r.L) }, `Copied to the ${s === 'L' ? 'left' : 'right'} hand${r.span < .2 ? '. The hand is small in this photo: a close-up works best' : ''}`);
   refBox.querySelector('img').src = url; refBox.hidden = false;
  } catch (err) { console.error(err); toast('The hand reader could not load. Check your connection.'); }
  finally { btn.disabled = false; btn.textContent = 'Hand from photo'; handSide = ''; }
 };
 
 // ---------- sketch overlay ----------
-let showPhotoOverlay = null;
+let showPhotoOverlay = null, photoOverlay = () => null;
 { const ov = $('#overlay'); let url = null, opa = .45, flip = false, under = false, photo = false;
-  const sync = () => { const on = !!url; ov.hidden = !on; $('#ovCtl').hidden = !on; $('#ovClear').hidden = !on; $('#ovPick').textContent = on ? 'Replace sketch' : 'Choose sketch or photo';
+  const sync = () => { const on = !!url; ov.hidden = !on; $('#ovHideRow').hidden = !on; $('#ovCtl').hidden = !on; $('#ovClear').hidden = !on; $('#ovPick').textContent = on ? 'Replace sketch' : 'Choose sketch or photo';
    ov.style.opacity = opa; ov.classList.toggle('flip', flip); ov.classList.toggle('under', under); $('#sketchG').querySelector('small').textContent = on ? 'On' : '';
    ov.classList.toggle('photo', photo); chips($('#ovChips'), [['Flip', 'flip'], ['Behind figure', 'under'], ['Photo (keep colors)', 'photo']], k => k === 'flip' ? flip : k === 'under' ? under : photo, k => { if (k === 'flip') flip = !flip; else if (k === 'under') under = !under; else photo = !photo; sync(); }); };
   $('#ovSl').append(slider({ label:'Sketch opacity', min:10, max:100, value:45, fmt:x => Math.round(x) + '%', onInput:x => { opa = x / 100; ov.style.opacity = opa; } }));
   $('#ovPick').onclick = () => $('#ovIn').click();
   $('#ovIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); ov.src = url; ov.onerror = () => { toast('Could not open that image'); url = null; sync(); }; sync(); toast('Sketch overlay on'); };
   $('#ovClear').onclick = () => { if (url) URL.revokeObjectURL(url); url = null; ov.removeAttribute('src'); sync(); };
-  showPhotoOverlay = u => { url = u; ov.src = u; photo = true; flip = false; under = false; opa = .5; sync(); };
+  $('#ovHide').onclick = () => { url = null; ov.removeAttribute('src'); sync(); }; // kept, not revoked, so Undo can bring it back
+  photoOverlay = () => url;
+  showPhotoOverlay = u => { url = u; if (u) { ov.src = u; photo = true; flip = false; under = false; opa = .5; } else ov.removeAttribute('src'); sync(); };
   sync(); }
 // ---------- onion skin: a translucent copy of the figure in another pose ----------
 const ghostMat = new THREE.MeshBasicMaterial({ color:0x8F7FD6, transparent:true, opacity:.26, depthWrite:false });
