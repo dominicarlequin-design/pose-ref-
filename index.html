@@ -201,7 +201,7 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
    <details class="fg pfg"><summary>My poses<small></small></summary><div class="chips" id="myPoses"></div><p class="empty" id="myPosesEmpty">No saved poses yet. Pose the figure, then save it here.</p>
     <div class="save"><input id="poseName" maxlength="24" placeholder="Name this pose" aria-label="Pose name"><button class="btn" id="poseSave">Save</button></div>
     <div class="row" id="poseDelRow" hidden><button class="link" id="poseDel"></button></div></details>
-   <details class="fg pfg"><summary>Copy a photo<small></small></summary><div class="row"><button class="btn" id="photoBtn">Pose from photo</button><button class="btn" id="handBtn">Hand from photo</button></div><input type="file" id="photoIn" accept="image/*" hidden><input type="file" id="handIn" accept="image/*" hidden><p class="note">Pose: one person, whole body in view. Hand: a close photo of one hand; the fingers go to the hand you tapped, or to the matching hand. Photos never leave your phone.</p></details>
+   <details class="fg pfg"><summary>Copy a photo<small></small></summary><div class="row"><button class="btn" id="photoBtn">Pose from photo</button><button class="btn" id="handBtn">Hand from photo</button></div><input type="file" id="photoIn" accept="image/*" hidden><input type="file" id="handIn" accept="image/*" hidden><label class="sw"><span>Match the photo's camera</span><input type="checkbox" role="switch" id="camMatch"></label><p class="note">Pose: one person, whole body in view. With camera matching on, the figure stands upright, the camera copies the photo's height, angle and lens, and the photo is laid over the figure so you can check the fit. Hand: a close photo of one hand; the fingers go to the hand you tapped, or to the matching hand. Photos never leave your phone.</p></details>
    <details class="fg pfg"><summary>Onion skin<small></small></summary>
     <p class="note">Show a faint ghost of another pose behind this one, to keep an action readable from panel to panel.</p>
     <div class="row"><button class="btn" id="ghostPin">Ghost this pose</button><button class="link" id="ghostOff" hidden>Hide ghost</button></div>
@@ -2460,15 +2460,16 @@ async function detectPose(img) {
   await mpPose.initialize();
  }
  mpPose.reset();
- return new Promise(ok => { mpPose.onResults(r => ok(r.poseWorldLandmarks || null)); mpPose.send({ image: img }); });
+ return new Promise(ok => { mpPose.onResults(r => ok(r.poseWorldLandmarks ? { W: r.poseWorldLandmarks, I: r.poseLandmarks } : null)); mpPose.send({ image: img }); });
 }
 // MediaPipe: x to the person's left, y down, z away from the camera. Ours: x to the figure's left, y up, z toward the camera.
 const lmv = (L, i) => new THREE.Vector3(L[i].x, -L[i].y, -L[i].z);
-function fitPhoto(L) {
+function fitPhoto(L, q) {
+ const lv = (L, i) => q ? lmv(L, i).applyQuaternion(q) : lmv(L, i);
  const T = {}, mid = (a, b) => a.clone().add(b).multiplyScalar(.5), dir = (a, b) => b.clone().sub(a).normalize();
- const sh = { L: lmv(L, 11), R: lmv(L, 12) }, el = { L: lmv(L, 13), R: lmv(L, 14) }, wr = { L: lmv(L, 15), R: lmv(L, 16) };
- const hp = { L: lmv(L, 23), R: lmv(L, 24) }, kn = { L: lmv(L, 25), R: lmv(L, 26) }, an = { L: lmv(L, 27), R: lmv(L, 28) }, he = { L: lmv(L, 29), R: lmv(L, 30) }, to = { L: lmv(L, 31), R: lmv(L, 32) };
- const ear = mid(lmv(L, 7), lmv(L, 8)), nose = lmv(L, 0), shM = mid(sh.L, sh.R), hpM = mid(hp.L, hp.R);
+ const sh = { L: lv(L, 11), R: lv(L, 12) }, el = { L: lv(L, 13), R: lv(L, 14) }, wr = { L: lv(L, 15), R: lv(L, 16) };
+ const hp = { L: lv(L, 23), R: lv(L, 24) }, kn = { L: lv(L, 25), R: lv(L, 26) }, an = { L: lv(L, 27), R: lv(L, 28) }, he = { L: lv(L, 29), R: lv(L, 30) }, to = { L: lv(L, 31), R: lv(L, 32) };
+ const ear = mid(lv(L, 7), lv(L, 8)), nose = lv(L, 0), shM = mid(sh.L, sh.R), hpM = mid(hp.L, hp.R);
  T.torso = dir(hpM, shM); T.hips = dir(hp.R, hp.L); T.shl = dir(sh.R, sh.L); T.neck = dir(shM, ear); T.face = dir(ear, nose);
  for (const s of ['L', 'R']) { T['ua' + s] = dir(sh[s], el[s]); T['fa' + s] = dir(el[s], wr[s]); T['th' + s] = dir(hp[s], kn[s]); T['sn' + s] = dir(kn[s], an[s]); T['ft' + s] = dir(he[s], to[s]); }
  const vis = i => (L[i].visibility ?? 1) > .35, W = { torso: 3, hips: 2, shl: 2, neck: 1, face: vis(0) ? 1 : 0 };
@@ -2510,6 +2511,40 @@ function fitPhoto(L) {
  if (hpy - low < legLen * .45) P._air = true;
  return { pose: P, err: best };
 }
+// ---------- match the photo's camera: how high and at what angle it was, and its lens ----------
+// MediaPipe's 3D points are in the camera's frame, so a standing person's up direction says how the camera was tilted
+function photoUp(L) {
+ const mid = (a, b) => lmv(L, a).add(lmv(L, b)).multiplyScalar(.5), an = mid(27, 28), hp = mid(23, 24), sh = mid(11, 12);
+ const leg = hp.clone().sub(an), tor = sh.clone().sub(hp), up = sh.clone().sub(an).normalize(), vis = i => (L[i].visibility ?? 1) > .5;
+ if (!vis(27) || !vis(28) || leg.angleTo(tor) > rad(35) || up.y < Math.cos(rad(60))) return null; // only trust it when the person stands roughly straight
+ return up;
+}
+const CAM_PTS = [[11, 'upperarm01.L'], [12, 'upperarm01.R'], [13, 'lowerarm01.L'], [14, 'lowerarm01.R'], [15, 'wrist.L'], [16, 'wrist.R'], [23, 'upperleg01.L'], [24, 'upperleg01.R'], [25, 'lowerleg01.L'], [26, 'lowerleg01.R'], [27, 'foot.L'], [28, 'foot.R']];
+// move the camera, and pick the lens, so the figure's joints land on the photo's joints (photo fitted inside the stage, like the overlay)
+function matchCamera(I, iw, ih, el0) {
+ const W = stage.clientWidth, H = stage.clientHeight, k = Math.min(W / iw, H / ih), ox = (W - iw * k) / 2, oy = (H - ih * k) / 2;
+ fig.updateMatrixWorld(true);
+ const pts = CAM_PTS.filter(([i]) => (I[i].visibility ?? 1) > .5).map(([i, b]) => [new THREE.Vector3().setFromMatrixPosition(bones[BI[b]].matrixWorld), I[i].x * iw * k + ox, I[i].y * ih * k + oy]);
+ if (pts.length < 6) return null;
+ const cam = new THREE.PerspectiveCamera(camera.fov, W / H, .01, 200), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+ const box = boxAll(), c = box.getCenter(new THREE.Vector3());
+ // x: target x, y, z, azimuth, elevation, log distance, log focal length
+ let x = [c.x, c.y, c.z, 0, el0 ?? 6, Math.log(camera.position.distanceTo(controls.target)) - Math.log(st.view.lens || 35), Math.log(st.view.lens || 35)];
+ // distance moves with the lens (a dolly zoom), so the lens alone only changes perspective
+ const place = p => { const az = rad(p[3]), el = rad(p[4]), d = Math.exp(p[5] + p[6]); cam.position.set(p[0] + Math.sin(az) * Math.cos(el) * d, p[1] + Math.sin(el) * d, p[2] + Math.cos(az) * Math.cos(el) * d); cam.up.copy(up); cam.lookAt(p[0], p[1], p[2]); cam.fov = fovFor(Math.exp(p[6])); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); };
+ const err = p => { place(p); let e = 0; for (const [X, px, py] of pts) { v.copy(X).project(cam); if (v.z > 1) return 1e12; const dx = (v.x + 1) / 2 * W - px, dy = (1 - v.y) / 2 * H - py; e += dx * dx + dy * dy; }
+  const lf = p[6] - Math.log(40); return e / pts.length + 40 * lf * lf + (el0 == null ? 0 : .5 * (p[4] - el0) ** 2); }; // gentle pull toward a normal lens and toward the height read from the body
+ // first get roughly in place at a normal lens, then let the lens and distance trade off
+ let best = err(x); const steps = [.05, .05, .05, 6, 6, .15, .15];
+ for (let round = 0; round < 7; round++, steps.forEach((_, i) => steps[i] *= .55)) for (let sweep = 0; sweep < 3; sweep++) for (let i = 0; i < x.length; i++) {
+  for (const sg of [1, -1]) { let moved = true; while (moved) { moved = false; const y = x.slice(); y[i] += sg * steps[i]; if (i === 6) y[6] = clamp(y[6], Math.log(12), Math.log(200)); if (i === 4) y[4] = clamp(y[4], -75, 85); const e = err(y); if (e < best - 1e-9) { best = e; x = y; moved = true; } } }
+ }
+ place(x); controls.target.set(x[0], x[1], x[2]); camera.position.copy(cam.position);
+ st.view.lens = Math.exp(x[6]); camera.fov = fovFor(st.view.lens); camera.updateProjectionMatrix(); controls.update();
+ sLens.set(lensV(st.view.lens)); syncLensChips(); render(); save();
+ return { lens: Math.round(st.view.lens), el: Math.round(x[4]), px: Math.round(Math.sqrt(best)) };
+}
+const camSw = $('#camMatch'); camSw.checked = st.view.camMatch ?? true; camSw.onchange = () => { st.view.camMatch = camSw.checked; save(); };
 const refBox = $('#ref'); refBox.querySelector('button').onclick = () => { refBox.hidden = true; };
 $('#photoBtn').onclick = () => $('#photoIn').click();
 $('#photoIn').onchange = async e => {
@@ -2518,12 +2553,15 @@ $('#photoIn').onchange = async e => {
  try { await img.decode(); } catch (err) { toast('Could not open that photo'); return; }
  const btn = $('#photoBtn'); btn.disabled = true; btn.textContent = mpPose ? 'Reading the pose…' : 'Loading pose reader…';
  try {
-  const L = await detectPose(img);
-  if (!L) { toast('No person found. Try a full-body photo.'); return; }
+  const R0 = await detectPose(img);
+  if (!R0) { toast('No person found. Try a full-body photo.'); return; }
   btn.textContent = 'Matching the pose…'; await new Promise(r => setTimeout(r, 30));
-  const { pose } = fitPhoto(L);
+  const match = camSw.checked, upv = match ? photoUp(R0.W) : null, q = upv ? new THREE.Quaternion().setFromUnitVectors(upv, new THREE.Vector3(0, 1, 0)) : null;
+  const { pose } = fitPhoto(R0.W, q);
   setPose(pose, 'Pose from photo'); renderPoseUI(); save();
-  refBox.querySelector('img').src = url; refBox.hidden = false;
+  const m = match && R0.I ? matchCamera(R0.I, img.naturalWidth, img.naturalHeight, upv ? THREE.MathUtils.radToDeg(Math.asin(clamp(upv.z, -1, 1))) : null) : null;
+  if (m && showPhotoOverlay) { showPhotoOverlay(url); refBox.hidden = true; toast(`Camera matched: ${m.lens} mm, ${m.el > 12 ? 'looking down' : m.el < -6 ? 'looking up' : 'eye level'}`); }
+  else { refBox.querySelector('img').src = url; refBox.hidden = false; if (match) toast('Pose copied. Not enough of the body showed to match the camera.'); }
  } catch (err) { console.error(err); toast('The pose reader could not load. Check your connection.'); }
  finally { btn.disabled = false; btn.textContent = 'Pose from photo'; }
 };
@@ -2586,6 +2624,7 @@ $('#handIn').onchange = async e => {
 };
 
 // ---------- sketch overlay ----------
+let showPhotoOverlay = null;
 { const ov = $('#overlay'); let url = null, opa = .45, flip = false, under = false, photo = false;
   const sync = () => { const on = !!url; ov.hidden = !on; $('#ovCtl').hidden = !on; $('#ovClear').hidden = !on; $('#ovPick').textContent = on ? 'Replace sketch' : 'Choose sketch or photo';
    ov.style.opacity = opa; ov.classList.toggle('flip', flip); ov.classList.toggle('under', under); $('#sketchG').querySelector('small').textContent = on ? 'On' : '';
@@ -2594,6 +2633,7 @@ $('#handIn').onchange = async e => {
   $('#ovPick').onclick = () => $('#ovIn').click();
   $('#ovIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); ov.src = url; ov.onerror = () => { toast('Could not open that image'); url = null; sync(); }; sync(); toast('Sketch overlay on'); };
   $('#ovClear').onclick = () => { if (url) URL.revokeObjectURL(url); url = null; ov.removeAttribute('src'); sync(); };
+  showPhotoOverlay = u => { url = u; ov.src = u; photo = true; flip = false; under = false; opa = .5; sync(); };
   sync(); }
 // ---------- onion skin: a translucent copy of the figure in another pose ----------
 const ghostMat = new THREE.MeshBasicMaterial({ color:0x8F7FD6, transparent:true, opacity:.26, depthWrite:false });
