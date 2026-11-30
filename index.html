@@ -723,9 +723,9 @@ function malePecs() {
  }
  // fade out before the arm and neck parts of the mesh, so the shoulder and armpit seams never open (distance along the surface)
  const dl = []; for (let v = 0; v < N; v++) if (dom[v]) dl.push(v);
- const gd = new Float32Array(N).fill(1e9); for (let v = 0; v < N; v++) if (KIND[v] !== K.torso) gd[v] = 0;
- for (let it = 0, ch = 1; it < 12 && ch; it++) { ch = 0; for (const v of dl) for (let j = NB.off[v]; j < NB.off[v + 1]; j++) { const u = NB.list[j]; if (gd[u] >= gd[v]) continue; const d = gd[u] + Math.hypot(POS[u * 3] - POS[v * 3], POS[u * 3 + 1] - POS[v * 3 + 1], POS[u * 3 + 2] - POS[v * 3 + 2]); if (d < gd[v]) { gd[v] = d; ch = 1; } } }
- for (let v = 0; v < N; v++) if (D[v]) D[v] *= sst(0, H * .045, gd[v]);
+ const gd = new Float32Array(N).fill(1e9); for (let v = 0; v < N; v++) if (KIND[v] !== K.torso) gd[v] = 0; const fadeEnd = H * .045;
+ for (let it = 0, ch = 1; it < 12 && ch; it++) { ch = 0; for (const v of dl) for (let j = NB.off[v]; j < NB.off[v + 1]; j++) { const u = NB.list[j]; if (gd[u] >= gd[v]) continue; const d = gd[u] + Math.hypot(POS[u * 3] - POS[v * 3], POS[u * 3 + 1] - POS[v * 3 + 1], POS[u * 3 + 2] - POS[v * 3 + 2]); if (d < gd[v] - 1e-6 && d < fadeEnd) { gd[v] = d; ch = 1; } } } // past the fade band the distance doesn't matter, and sub-micron float rounding isn't a change, so the loop can stop early
+ for (let v = 0; v < N; v++) if (D[v]) D[v] *= sst(0, fadeEnd, gd[v]);
  // move along the surface normal, smoothed so small bumps don't steer it
  const NN = new Float32Array(N * 3), T = new Float32Array(N * 3), p = new THREE.Vector3(), q = new THREE.Vector3(), r = new THREE.Vector3();
  for (let i = 0; i < INDEX.length; i += 3) { const a = INDEX[i], c = INDEX[i + 1], d = INDEX[i + 2]; if (!dom[a] && !dom[c] && !dom[d]) continue; p.fromArray(POS, a * 3); q.fromArray(POS, c * 3).sub(p); r.fromArray(POS, d * 3).sub(p); q.cross(r); for (const u of [a, c, d]) { NN[u * 3] += q.x; NN[u * 3 + 1] += q.y; NN[u * 3 + 2] += q.z; } }
