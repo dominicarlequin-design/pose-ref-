@@ -325,6 +325,8 @@ THREE.ShaderChunk.skinning_vertex = `
  transformed = ( bindMatrixInverse * vec4( mix( skinL, skinP, DQ_MIX ), 1.0 ) ).xyz;
 #endif
 `;
+// fabric that folds into a crease can show a thin strip of its back side; SAME_SIDES lights that strip like the front so it blends in instead of reading as a dark gash
+THREE.ShaderChunk.normal_fragment_begin = THREE.ShaderChunk.normal_fragment_begin.replace(/(\n\s*)normal \*= faceDirection;/, '$1#ifndef SAME_SIDES$1normal *= faceDirection;$1#endif');
 // the same skinning on the CPU (baked characters, tapping, bounding boxes, cloth), so everything lines up
 {
  const _m = new THREE.Matrix4(), _qs = [0, 1, 2, 3].map(() => new THREE.Quaternion()), _ts = [0, 1, 2, 3].map(() => new THREE.Vector3()), _si = new THREE.Vector4(), _sw = new THREE.Vector4(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -1640,12 +1642,12 @@ function patchMat(m, stripe, stripeCol) {
  return m;
 }
 function garmentMat(p) {
- const s = st.view.style, side = THREE.DoubleSide;
+ const s = st.view.style, side = THREE.DoubleSide, same = x => { x.defines = { ...(x.defines || {}), SAME_SIDES: '' }; return x; };
  if (s === 'silhouette') return new THREE.MeshBasicMaterial({ vertexColors:true, side });
  const c = new THREE.Color(p.color), lum = c.r * .3 + c.g * .59 + c.b * .11;
  if (s === 'line') return new THREE.MeshBasicMaterial({ vertexColors:true, side });
- if (s === 'manga') return tone(new THREE.MeshLambertMaterial({ vertexColors:true, side }));
- const m = s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap, side }) : s === 'ink' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:inkMap, side }) : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.85, metalness:0, side });
+ if (s === 'manga') return tone(same(new THREE.MeshLambertMaterial({ vertexColors:true, side })));
+ const m = same(s === 'toon' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:toonMap, side }) : s === 'ink' ? new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:inkMap, side }) : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.85, metalness:0, side }));
  return patchMat(m, optVal('pattern', p.pattern), new THREE.Color(lum > .45 ? '#26262B' : '#F2F0EB'));
 }
 function skinned(g, p) {
