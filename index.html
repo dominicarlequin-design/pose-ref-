@@ -201,7 +201,7 @@ dialog#exportSheet h2{margin:0 0 6px;font-size:18px}
    <details class="fg pfg"><summary>My poses<small></small></summary><div class="chips" id="myPoses"></div><p class="empty" id="myPosesEmpty">No saved poses yet. Pose the figure, then save it here.</p>
     <div class="save"><input id="poseName" maxlength="24" placeholder="Name this pose" aria-label="Pose name"><button class="btn" id="poseSave">Save</button></div>
     <div class="row" id="poseDelRow" hidden><button class="link" id="poseDel"></button></div></details>
-   <details class="fg pfg"><summary>Copy a photo<small></small></summary><button class="btn" id="photoBtn">Pose from photo</button><input type="file" id="photoIn" accept="image/*" hidden><p class="note">Pick a photo of one person with their whole body in view. The photo never leaves your phone.</p></details>
+   <details class="fg pfg"><summary>Copy a photo<small></small></summary><div class="row"><button class="btn" id="photoBtn">Pose from photo</button><button class="btn" id="handBtn">Hand from photo</button></div><input type="file" id="photoIn" accept="image/*" hidden><input type="file" id="handIn" accept="image/*" hidden><p class="note">Pose: one person, whole body in view. Hand: a close photo of one hand; the fingers go to the hand you tapped, or to the matching hand. Photos never leave your phone.</p></details>
    <details class="fg pfg"><summary>Onion skin<small></small></summary>
     <p class="note">Show a faint ghost of another pose behind this one, to keep an action readable from panel to panel.</p>
     <div class="row"><button class="btn" id="ghostPin">Ghost this pose</button><button class="link" id="ghostOff" hidden>Hide ghost</button></div>
@@ -1338,6 +1338,7 @@ function renderPoseUI() {
   const n3 = document.createElement('p'); n3.className = 'note'; n3.textContent = 'Gestures'; const row3 = document.createElement('div'); row3.className = 'chips'; box.append(n3, row3);
   const same = g => st.pose[fk] && [1, 2, 3, 4, 5].every(f => GESTURES[g][f].every((x, i) => Math.abs(x - ((st.pose[fk][f] || [])[i] || 0)) < .5));
   chips(row3, Object.keys(GESTURES).map(g => [g, g]), same, g => { pushUndo(); delete st.pose[hk]; animatePose({ ...st.pose, [fk]: structuredClone(GESTURES[g]) }, g); });
+  const hb = document.createElement('button'); hb.className = 'btn'; hb.style.marginTop = '10px'; hb.textContent = 'Copy this hand from a photo'; hb.onclick = () => { handSide = sideOf(sel); $('#handIn').click(); }; box.append(hb);
  }
  const row = document.createElement('div'); row.className = 'row'; const s = sideOf(sel);
  if (s) {
@@ -2525,6 +2526,63 @@ $('#photoIn').onchange = async e => {
   refBox.querySelector('img').src = url; refBox.hidden = false;
  } catch (err) { console.error(err); toast('The pose reader could not load. Check your connection.'); }
  finally { btn.disabled = false; btn.textContent = 'Pose from photo'; }
+};
+
+// ---------- hand from a photo: MediaPipe finds 21 points on the hand, then each knuckle angle is read off them ----------
+const MPH = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
+let mpHands = null, handSide = '';
+async function detectHand(img) {
+ if (!mpHands) {
+  await loadScript(MPH + 'hands.js');
+  mpHands = new window.Hands({ locateFile: f => MPH + f });
+  mpHands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: .4 });
+  await mpHands.initialize();
+ }
+ mpHands.reset();
+ return new Promise(ok => { mpHands.onResults(r => { const L = r.multiHandWorldLandmarks && r.multiHandWorldLandmarks[0]; ok(L ? { L, label: r.multiHandedness && r.multiHandedness[0] && r.multiHandedness[0].label } : null); }); mpHands.send({ image: img }); });
+}
+// landmarks: 0 wrist; thumb 1-4; index 5-8; middle 9-12; ring 13-16; little 17-20 (base knuckle, middle joint, tip joint, tip)
+function fitHand(L, raw) {
+ const P = i => new THREE.Vector3(L[i].x, L[i].y, L[i].z), V = (a, b) => P(b).sub(P(a)), deg = r => r * 180 / Math.PI;
+ const u = V(0, 9).normalize(), n0 = new THREE.Vector3().crossVectors(V(17, 5), u).normalize(), a = new THREE.Vector3().crossVectors(u, n0).normalize(); // u: up the hand, a: toward the index side
+ // palm side: the way the first finger bones point when the knuckles bend, helped by the thumb, which rests a little in front of the palm
+ let side = V(1, 4).dot(n0) * .3; for (const [m, p] of [[5, 6], [9, 10], [13, 14], [17, 18]]) side += V(m, p).normalize().dot(n0);
+ const n = side < 0 ? n0.negate() : n0, flat = v => v.clone().addScaledVector(n, -v.dot(n)), F = {};
+ for (const [f, m, p, d] of [[2, 5, 6, 7], [3, 9, 10, 11], [4, 13, 14, 15], [5, 17, 18, 19]]) {
+  const uf = flat(V(0, m)).normalize(), pr = V(m, p).normalize(), mi = V(p, d).normalize(), pf = flat(pr), away = f === 2 ? a : a.clone().negate(); // index spreads toward the thumb, the rest toward the little finger
+  F[f] = [deg(Math.atan2(pr.dot(n), pr.dot(uf))), deg(pr.angleTo(mi)), pf.length() > .4 ? deg(Math.atan2(pf.dot(away), pf.dot(uf))) : null];
+ }
+ // thumb: angle in the palm plane (along the fingers = 0, out past the index side = +), plus how far it sits in front of the palm
+ const tv = V(1, 4), sc = V(0, 9).length();
+ F[1] = [deg(Math.atan2(tv.dot(a), tv.dot(u))), deg(V(2, 3).angleTo(V(3, 4)) + V(1, 2).angleTo(V(2, 3))), tv.dot(n) / sc];
+ if (raw) return F;
+ // map the measured angles onto the rig's sliders (fitted against the rig's own hand)
+ const out = {};
+ for (let f = 1; f <= 5; f++) { const C = HAND_CAL[f], r = F[f], v = [];
+  for (let i = 0; i < FLIM[f].length; i++) { const x = r[i] == null ? null : C[i][0] * r[i] + C[i][1] + (i === 0 && f === 1 ? C[2][0] * r[2] : 0); v.push(x == null ? 0 : clamp(Math.round(x), ...FLIM[f][i])); }
+  if (f === 1) v.push(0); out[f] = v; }
+ // the rig closes the spread as a finger curls, so a curled finger's spread is meaningless: keep it at zero
+ for (let f = 2; f <= 5; f++) if (out[f][0] > 45) out[f][2] = 0;
+ return out;
+}
+// [scale, offset] per slider: thumb [across, bend, (in front of palm → across)], fingers [knuckle, middle joint, spread]
+// checked against MediaPipe's own real-hand test landmarks (fist, thumbs up, pointing, victory)
+const HAND_CAL = { 1:[[-1.17, 25.7], [.8, -28], [0, 0]], 2:[[1.15, 0], [1, 0], [1, 0]], 3:[[1.15, 0], [1, 0], [1, 0]], 4:[[1.15, 0], [1, 0], [1, 0]], 5:[[1.15, 0], [1, 0], [1, 0]] };
+$('#handBtn').onclick = () => { handSide = sel && /shoulder|elbow|wrist|finger/.test(sel) ? sideOf(sel) : ''; $('#handIn').click(); };
+$('#handIn').onchange = async e => {
+ const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+ const url = URL.createObjectURL(f), img = new Image(); img.src = url;
+ try { await img.decode(); } catch (err) { toast('Could not open that photo'); return; }
+ const btn = $('#handBtn'); btn.disabled = true; btn.textContent = mpHands ? 'Reading the hand…' : 'Loading hand reader…'; toast(mpHands ? 'Reading the hand…' : 'Loading hand reader…');
+ try {
+  const r = await detectHand(img);
+  if (!r) { toast('No hand found. Try a close, well-lit photo of one hand.'); return; }
+  // MediaPipe labels hands as if the photo were a mirrored selfie; a normal photo shows the opposite hand
+  const s = handSide || (r.label === 'Left' ? 'R' : 'L'), fk = 'fing' + s, rest = { ...st.pose }; delete rest['hand' + s];
+  animatePose({ ...rest, [fk]: fitHand(r.L) }, `Copied to the ${s === 'L' ? 'left' : 'right'} hand`);
+  refBox.querySelector('img').src = url; refBox.hidden = false;
+ } catch (err) { console.error(err); toast('The hand reader could not load. Check your connection.'); }
+ finally { btn.disabled = false; btn.textContent = 'Hand from photo'; handSide = ''; }
 };
 
 // ---------- sketch overlay ----------
