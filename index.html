@@ -1800,6 +1800,26 @@ function shellMesh(p, sc) {
    const sSm = (Q[v * 3] - SP[v * 3]) * NR[v * 3] + (Q[v * 3 + 1] - SP[v * 3 + 1]) * NR[v * 3 + 1] + (Q[v * 3 + 2] - SP[v * 3 + 2]) * NR[v * 3 + 2];
    need = Math.max(.0018 * sc0 - sReal, off * .6 - sSm, 0); if (need > 0) for (let c = 0; c < 3; c++) Q[v * 3 + c] += NR[v * 3 + c] * need; }
  }
+ // the breastbone: the shirt spans it instead of leaving a ridge on each side (an ellipse between the nipples; skin-tight keeps some of the line).
+ // Flat adult male chests only (the same 16-18 age ramp as malePecs): on breasts the same smoothing would pull the fabric down into the cleavage
+ const ssx = t => t * t * (3 - 2 * t), gk = ssx(clamp((st.body.gender - .5) / .4, 0, 1)) * (1 - ssx(clamp((st.body.bust - .5) / .3, 0, 1))) * clamp((st.body.age - 16) / 2, 0, 1);
+ if ((kd === 'top' || kd === 'dress') && gk > 0) {
+  const nL = nipVert('L'), nR = nipVert('R'), cx = (nL.x + nR.x) / 2, cy = (nL.y + nR.y) / 2 + R.H * .01, rx = Math.abs(nL.x - nR.x) * .45, ry = R.H * .045, kf = (fi === 0 ? .35 : 1) * gk, ws = new Float32Array(N), T6 = new Float32Array(N * 3);
+  let any = false;
+  for (let v = 0; v < N; v++) { if (!act[v] || KIND[v] !== K.torso || NR[v * 3 + 2] < .2) continue; const dx = (POS[v * 3] - cx) / rx, dy = (POS[v * 3 + 1] - cy) / ry, d2 = dx * dx + dy * dy; if (d2 < 1) { ws[v] = (1 - d2) ** 2 * kf; any = true; } }
+  if (any) {
+   for (let it = 0; it < 8; it++) {
+    T6.set(Q);
+    for (let v = 0; v < N; v++) {
+     if (!ws[v]) continue; let ax = 0, az = 0, n = 0;
+     for (let j = NB.off[v]; j < NB.off[v + 1]; j++) { const u = NB.list[j]; if (!act[u]) continue; ax += T6[u * 3]; az += T6[u * 3 + 2]; n++; }
+     if (n) { Q[v * 3] += (ax / n - T6[v * 3]) * ws[v]; Q[v * 3 + 2] += (az / n - T6[v * 3 + 2]) * ws[v]; } // across and in depth only: sliding vertices up or down would bend printed stripes into chevrons
+    }
+   }
+   const sc0 = clamp(R.H / 1.69, .5, 1.1), gap = Math.max(.0018 * sc0, off * .5);
+   for (let v = 0; v < N; v++) { if (!ws[v]) continue; const s = (Q[v * 3] - POS[v * 3]) * NR[v * 3] + (Q[v * 3 + 1] - POS[v * 3 + 1]) * NR[v * 3 + 1] + (Q[v * 3 + 2] - POS[v * 3 + 2]) * NR[v * 3 + 2]; if (s < gap) for (let c = 0; c < 3; c++) Q[v * 3 + c] += NR[v * 3 + c] * (gap - s); }
+  }
+ }
  // fill dips (belly button, nipples, ribs): move vertices outward toward their neighbors' average, never inward
  const overBra = (kd === 'top' || kd === 'dress') && st.outfit.some(q => TYPES[q.type].kind === 'bra');
  const cap = (kd === 'shoes' ? .022 : .012) * clamp(R.H / 1.69, .5, 1.1), moved = new Float32Array(N);
