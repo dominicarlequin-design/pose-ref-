@@ -2595,13 +2595,13 @@ if (/[?&]qa\b/.test(location.search)) {
    st.face = {}; st.faceShape = 'none'; st.view.guide = false; st.view.turn = 0; st.view.lock = true;
    sel = null; shapeBody(); frame(); if (o.angle != null) orbitTo(o.angle, o.el ?? 6);
   },
-  covered() {
+  covered(thr = .06) {
    const cov = new Uint8Array(N);
-   for (const p of st.outfit) { const kd = TYPES[p.type].kind; if (kd === 'skirt') continue; const sc = scoreFor(p); for (let v = 0; v < N; v++) if (sc[v] > .06) cov[v] = 1; }
+   for (const p of st.outfit) { const kd = TYPES[p.type].kind; if (kd === 'skirt') continue; const sc = scoreFor(p); for (let v = 0; v < N; v++) if (sc[v] > thr) cov[v] = 1; }
    return cov;
   },
-  count(mark = true) {
-   const cov = qa.covered(), keep = mesh.material, skin = new THREE.Color(0xd8c2b0), mag = new THREE.Color(0xff00ff);
+  count(mark = true, thr = .06) {
+   const cov = qa.covered(thr), keep = mesh.material, skin = new THREE.Color(0xd8c2b0), mag = new THREE.Color(0xff00ff);
    for (let v = 0; v < N; v++) (cov[v] && mark ? mag : skin).toArray(COL, v * 3);
    geo.attributes.color.needsUpdate = true; mesh.material = QAM; guide.visible = false; grid.visible = false;
    renderer.render(scene, camera);
@@ -2610,10 +2610,11 @@ if (/[?&]qa\b/.test(location.search)) {
    for (let i = 0; i < px.length; i += 4) if (px[i] > 200 && px[i + 1] < 70 && px[i + 2] > 200) n++;
    return n;
   },
-  // real poke-through only: visible covered skin that has the outside of a garment right behind it (openings like collars and leg holes don't count)
-  holes() {
+  // real poke-through only: visible covered skin that has the outside of a garment right behind it (openings like collars and leg holes don't count);
+  // thr .3 skips the soft edge of each hem, where skin meeting the hem line read as a leak
+  holes(thr = .3) {
    const grab = () => { const c2 = document.createElement('canvas'); c2.width = canvas.width; c2.height = canvas.height; const g = c2.getContext('2d'); g.drawImage(canvas, 0, 0); return g.getImageData(0, 0, c2.width, c2.height).data; };
-   qa.count(); const A = grab();
+   qa.count(true, thr); const A = grab();
    const keepM = garments.map(m => m.material), GM = new THREE.MeshBasicMaterial({ color:0x00ff00, side:THREE.FrontSide });
    mesh.visible = false; garments.forEach(m => { m.material = GM; }); scene.background = new THREE.Color(0x000000);
    renderer.render(scene, camera); const B = grab();
