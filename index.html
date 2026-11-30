@@ -682,18 +682,48 @@ function stylize() {
   POS[v * 3] = x + dx; POS[v * 3 + 1] = y + dy; POS[v * 3 + 2] = z + dz;
  }
 }
-// adult male chest: soften the rounded underside of the pecs so they read as muscle on the rib cage, not a bust (adults only)
+// adult male chest: shape each pec as a muscle plate on the rib cage, fullest high and toward the sternum, with a soft lower edge
+// (adult men only; off when the user shapes the bust; the band along the sternum never moves)
 function malePecs() {
- const b = st.body, m = clamp((b.gender - .5) * 2, 0, 1) * clamp((b.age - 16) / 2, 0, 1); if (m < .01) return;
+ const b = st.body, sst = (a, c, x) => { const t = clamp((x - a) / (c - a), 0, 1); return t * t * (3 - 2 * t); };
+ const cupW = bustWeights(b).reduce((s, [n, w]) => s + (n.includes('cup') && BR && BR.idx[n] ? w : 0), 0); // breast targets actually applied: bust size or shape moved away from average
+ const m = clamp((b.gender - .5) * 2, 0, 1) * clamp((b.age - 16) / 2, 0, 1) * (1 - sst(0, .6, cupW)); if (m < .01) return;
  let lo = 1e9, hi = -1e9; for (let v = 0; v < N; v++) { if (EYE[v]) continue; const y = POS[v * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; } const H = hi - lo;
- const W = new Float32Array(N), nips = ['L', 'R'].map(sd => jointPos(`breast.${sd}____tail`));
- for (let v = 0; v < N; v++) { if (KIND[v] !== K.torso) continue; for (const c of nips) { const dx = (POS[v * 3] - c.x) / (H * .07), dy = (POS[v * 3 + 1] - c.y + H * .01) / (H * .06), dz = (POS[v * 3 + 2] - c.z) / (H * .08), d2 = dx * dx + dy * dy + dz * dz; if (d2 < 1) W[v] = Math.max(W[v], (1 - d2) ** 2); } }
- // the rib cage under the pec: the chest smoothed flat
- const SP = new Float32Array(POS), T = new Float32Array(N * 3);
- for (let it = 0; it < 40; it++) { T.set(SP); for (let v = 0; v < N; v++) { if (!W[v]) continue; let ax = 0, ay = 0, az = 0, n = 0; for (let j = NB.off[v]; j < NB.off[v + 1]; j++) { const u = NB.list[j]; ax += T[u * 3]; ay += T[u * 3 + 1]; az += T[u * 3 + 2]; n++; } if (n) { SP[v * 3] = ax / n; SP[v * 3 + 1] = ay / n; SP[v * 3 + 2] = az / n; } } }
- // keep the upper pec, lower the bulge below the nipple
- for (let v = 0; v < N; v++) { if (!W[v]) continue; const c = nips[POS[v * 3] >= 0 ? 0 : 1], t = clamp((c.y + H * .01 - POS[v * 3 + 1]) / (H * .03), 0, 1), k = 1 - m * W[v] * (.05 + .45 * t * t * (3 - 2 * t));
-  for (let q = 0; q < 3; q++) POS[v * 3 + q] = SP[v * 3 + q] + (POS[v * 3 + q] - SP[v * 3 + q]) * k; }
+ // build: muscle fills the upper pec and deepens the edge, weight keeps a softer lower chest, slim stays flatter (amounts in body heights; 0.001 H is about 1.8 mm)
+ const mz = clamp((b.muscle - .5) * 2, 0, 1), hz = clamp((b.weight - .5) * 2, 0, 1), sz = clamp((.5 - b.weight) * 2, 0, 1);
+ const UPK = .7, LOWK = .75, upA = UPK * Math.min(H * .0023, H * (.002 + .002 * mz) * (1 - .6 * hz) * (1 - .5 * sz)), lowA = LOWK * H * .0035 * (1 - .5 * hz) * (1 - .3 * sz), seat = H * .00025, drop = H * (.016 - .002 * mz + .006 * hz), depth = H * (.0085 + .002 * mz - .003 * hz - .0005 * sz);
+ const mid = H * .008, edge = H * .015, S = ['L', 'R'].map(sd => ({ n: jointPos(`breast.${sd}____tail`), c0: jointPos(`clavicle.${sd}____head`), c1: jointPos(`clavicle.${sd}____tail`), sh: jointPos(`upperarm01.${sd}____head`) }));
+ // how deep the lower edge already is: surface 0.023 H (about 40 mm) below each nipple, against the nipple; carve only what is missing
+ const below = S.map(s => { let z = -1e9; for (let v = 0; v < N; v++) if (KIND[v] === K.torso && Math.abs(POS[v * 3] - s.n.x) < H * .006 && Math.abs(POS[v * 3 + 1] - (s.n.y - H * .023)) < H * .006) z = Math.max(z, POS[v * 3 + 2]); return z > -1e8 ? Math.max(0, s.n.z - z) : depth; });
+ const edgeA = below.map(d => clamp(depth - d, 0, H * .006) * (1 - .3 * hz));
+ const D = new Float32Array(N), dom = new Uint8Array(N);
+ for (let v = 0; v < N; v++) {
+  if (KIND[v] !== K.torso) continue;
+  const x = POS[v * 3], y = POS[v * 3 + 1], z = POS[v * 3 + 2], s = S[x >= 0 ? 0 : 1], ax = Math.abs(x), nx = Math.abs(s.n.x), xLat = .85 * Math.abs(s.sh.x);
+  if (z < s.n.z - H * .12) continue; // front of the chest only
+  // outline: clavicle line above, front of the armpit to the side, lower border rising from the sternum toward the armpit
+  const ct = clamp((ax - Math.abs(s.c0.x)) / (Math.abs(s.c1.x) - Math.abs(s.c0.x)), 0, 1), yTop = s.c0.y + (s.c1.y - s.c0.y) * ct - H * .01;
+  const bt = clamp((ax - H * .012) / (xLat - H * .012), 0, 1), yB = s.n.y + H * (-.025 + .03 * bt);
+  dom[v] = 1;
+  if (ax <= mid) continue; // the sternum band stays where it is
+  const w = sst(mid, mid + edge, ax) * (1 - sst(yTop - edge, yTop, y)) * (1 - sst(xLat, xLat + edge, ax)) * (1 - sst(yB - H * .045, yB - H * .1, y)) * sst(s.n.z - H * .07, s.n.z - H * .045, z); // the front of the chest, not the side under the arm
+  if (!w) continue;
+  // fuller above the nipple; the round lower outer part pulled in; below the border the chest sits back on the rib cage
+  const U = sst(s.n.y - H * .005, s.n.y + H * .025, y) * sst(mid, mid + H * .04, ax) * (1 - sst(nx, nx + H * .03, ax)), Q = sst(s.n.y + H * .005, s.n.y - H * .025, y) * sst(nx - H * .035, nx + H * .01, ax) * (1 - sst(nx + H * .03, nx + H * .055, ax)), B = sst(yB + drop * .3, yB - drop, y) * (1 - sst(yB - drop, yB - drop - H * .04, y)) * sst(mid, mid + H * .03, ax) * (1 - sst(nx + H * .005, nx + H * .045, ax));
+  // the nipple sits a fraction lower in the pec (a broad, shallow bell about 20 mm wide), so it is not the pec's high point; its own small shape is kept
+  const dn = Math.hypot(x - s.n.x, y - s.n.y, z - s.n.z) / (H * .012), Ns = dn < 1 ? (1 - dn * dn) ** 2 : 0;
+  D[v] = m * w * (upA * U - lowA * Q - edgeA[x >= 0 ? 0 : 1] * B - seat * Ns);
+ }
+ // fade out before the arm and neck parts of the mesh, so the shoulder and armpit seams never open (distance along the surface)
+ const dl = []; for (let v = 0; v < N; v++) if (dom[v]) dl.push(v);
+ const gd = new Float32Array(N).fill(1e9); for (let v = 0; v < N; v++) if (KIND[v] !== K.torso) gd[v] = 0;
+ for (let it = 0, ch = 1; it < 12 && ch; it++) { ch = 0; for (const v of dl) for (let j = NB.off[v]; j < NB.off[v + 1]; j++) { const u = NB.list[j]; if (gd[u] >= gd[v]) continue; const d = gd[u] + Math.hypot(POS[u * 3] - POS[v * 3], POS[u * 3 + 1] - POS[v * 3 + 1], POS[u * 3 + 2] - POS[v * 3 + 2]); if (d < gd[v]) { gd[v] = d; ch = 1; } } }
+ for (let v = 0; v < N; v++) if (D[v]) D[v] *= sst(0, H * .045, gd[v]);
+ // move along the surface normal, smoothed so small bumps don't steer it
+ const NN = new Float32Array(N * 3), T = new Float32Array(N * 3), p = new THREE.Vector3(), q = new THREE.Vector3(), r = new THREE.Vector3();
+ for (let i = 0; i < INDEX.length; i += 3) { const a = INDEX[i], c = INDEX[i + 1], d = INDEX[i + 2]; if (!dom[a] && !dom[c] && !dom[d]) continue; p.fromArray(POS, a * 3); q.fromArray(POS, c * 3).sub(p); r.fromArray(POS, d * 3).sub(p); q.cross(r); for (const u of [a, c, d]) { NN[u * 3] += q.x; NN[u * 3 + 1] += q.y; NN[u * 3 + 2] += q.z; } }
+ for (let it = 0; it < 6; it++) { T.set(NN); for (const v of dl) { for (let j = NB.off[v]; j < NB.off[v + 1]; j++) { const u = NB.list[j]; NN[v * 3] += T[u * 3]; NN[v * 3 + 1] += T[u * 3 + 1]; NN[v * 3 + 2] += T[u * 3 + 2]; } } }
+ for (let v = 0; v < N; v++) { if (!D[v]) continue; const l = Math.hypot(NN[v * 3], NN[v * 3 + 1], NN[v * 3 + 2]) || 1; for (let k = 0; k < 3; k++) POS[v * 3 + k] += NN[v * 3 + k] / l * D[v]; }
 }
 function shapeBody() {
  const s = META.morphScale, ws = macroWeights(st.body);
